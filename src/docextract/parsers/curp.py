@@ -128,7 +128,10 @@ class CurpParser:
             return {k: field(None, 0.0) for k in NOMBRE_FIELDS}
 
         warnings = []
-        if info is not None and separados["nombre"] and separados["apellido_paterno"]:
+        # Sin el segundo apellido (None = no se encontró; "" = no tiene) la CURP no se
+        # compara con el nombre, así que no se puede dar por validado.
+        comparable = separados["nombre"] and separados["apellido_paterno"]
+        if info is not None and comparable and separados["apellido_materno"] is not None:
             consistency = check_curp_consistency(
                 info,
                 nombre=separados["nombre"],
