@@ -6,7 +6,7 @@ Extracción automática de datos de documentos oficiales mexicanos (CURP, INE, C
 
 ## Estado
 
-En desarrollo, en la **fase 6 de 9**. Ya están:
+En desarrollo, en la **fase 7 de 9**. Ya están:
 
 - el esqueleto del repo, las herramientas, la CI y los esquemas de salida (fase 1);
 - los validadores y la normalización (fase 2): CURP y RFC con dígito verificador, nombres entre documentos, domicilio contra el catálogo de SEPOMEX y antigüedad del comprobante. Las reglas, sus fuentes y lo que no se pudo verificar están en [docs/validaciones.md](docs/validaciones.md);
@@ -20,6 +20,8 @@ En desarrollo, en la **fase 6 de 9**. Ya están:
   - **B, OCR + LLM:** el texto del OCR va a un LLM (Amazon Nova);
   - **C1, visión:** un modelo multimodal lee la imagen (Amazon Nova o Qwen3-VL);
   - en los dos, la respuesta tiene esquema fijo, se valida con pydantic y pasa por los mismos validadores que las reglas. Hay un tope de gasto y solo se envían datos sintéticos.
+
+En curso (fase 7): **C2, Donut con fine-tuning**. Se entrena en una GPU de Kaggle con un notebook comentado celda por celda ([training/README.md](training/README.md)) y corre en local para la inferencia. Todavía no hay resultados.
 
 ![Documentos sintéticos de muestra](docs/img/muestras-sinteticas.jpg)
 
@@ -127,15 +129,17 @@ make install   # dependencias fijadas en uv.lock y hooks de pre-commit
 make sepomex   # catálogo de códigos postales (no se versiona; ver docs/validaciones.md)
 make tessdata  # modelos de Tesseract en español, fijados por SHA-256, en models/tessdata/
 make synth     # dataset sintético en data/synthetic/ (no se versiona)
-make eval      # evaluación en test (OCR en paralelo, con caché en data/cache/ocr/)
+make eval      # evaluación en test y comparación A, B, C1 y C2 (gratis: B y C1 de la caché)
 make train-clasificador   # entrena el clasificador y escribe reports/clasificador.md
-make eval-llm  # compara A, B y C1 con Amazon Bedrock (cuesta; tope acumulado de 10 USD)
+make eval-llm  # compara A, B, C1 y C2 llamando a Bedrock (cuesta; tope acumulado de 10 USD)
+make donut-datos          # train y val para entrenar Donut en Kaggle (ver training/README.md)
+make donut-descargar NOTEBOOK=<usuario>/<notebook>   # pesos de Donut, verificados
 make test      # pruebas
 make lint      # ruff
 make help      # todos los objetivos
 ```
 
-`make eval-llm` necesita credenciales de AWS con acceso a Bedrock en us-east-1 (por ejemplo, `aws login`); las pruebas nunca llaman a AWS.
+`make eval-llm` necesita credenciales de AWS con acceso a Bedrock en us-east-1 (por ejemplo, `aws login`); las pruebas nunca llaman a AWS. Donut en local necesita `uv sync --group donut` (PyTorch con CUDA 12.6, ~2.5 GB); sin él, `make eval` lo omite con un aviso.
 
 Sin el catálogo de SEPOMEX las pruebas pasan igual: usan un catálogo ficticio, y las dos pruebas contra el catálogo real se omiten. `make synth` sí necesita el catálogo.
 
