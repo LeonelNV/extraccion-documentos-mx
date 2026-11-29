@@ -93,7 +93,10 @@ class CsfParser:
         # Nombre
         nombres = {name: get(name) for name in NOMBRE_FIELDS}
         confidence, warnings = Confianza.ETIQUETADO, []
-        if info is not None and nombres["nombre"] and nombres["apellido_paterno"]:
+        # Sin el segundo apellido (None = no se encontró; "" = no tiene) la CURP no se
+        # compara con el nombre, así que no se puede dar por validado.
+        comparable = nombres["nombre"] and nombres["apellido_paterno"]
+        if info is not None and comparable and nombres["apellido_materno"] is not None:
             warnings = check_curp_consistency(
                 info,
                 nombre=nombres["nombre"],

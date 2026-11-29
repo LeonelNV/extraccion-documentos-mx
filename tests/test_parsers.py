@@ -239,6 +239,24 @@ def test_nombre_que_no_corresponde_a_la_curp() -> None:
     assert WarningCode.CURP_DATOS_NO_COINCIDEN in [w.code for w in f["apellido_paterno"].warnings]
 
 
+def test_sin_segundo_apellido_el_nombre_no_se_valida_con_la_curp() -> None:
+    """La CURP solo se compara con el nombre si se leyó el segundo apellido (``""`` si el
+    documento dice que no tiene): sin él, el nombre queda etiquetado, no validado."""
+    clave = _curp()
+    lineas = ["Nombre(s): JUAN CARLOS", "Primer apellido: PEREZ"]
+    f = CurpParser().parse(layout(clave, *lineas)).fields
+    assert f["apellido_materno"].value is None
+    assert f["nombre"].confidence == Confianza.ETIQUETADO
+    # Con un primer apellido que no corresponde tampoco se valida (antes daba VALIDADO).
+    f = CurpParser().parse(layout(clave, "Nombre(s): JUAN CARLOS", "Primer apellido: RAMOS")).fields
+    assert f["nombre"].confidence == Confianza.ETIQUETADO
+    # Sin segundo apellido declarado en el documento ("") sí se compara.
+    sin_materno = _curp(materno="")
+    f = CurpParser().parse(layout(sin_materno, *lineas, "Segundo apellido:")).fields
+    assert f["apellido_materno"].value == ""
+    assert f["nombre"].confidence == Confianza.VALIDADO
+
+
 def test_fecha_impresa_distinta_de_la_curp() -> None:
     f = CurpParser().parse(layout(_curp(), "Fecha de nacimiento: 18/05/1990")).fields
     assert f["fecha_nacimiento"].confidence == Confianza.INCONSISTENTE
@@ -298,6 +316,20 @@ def test_csf_formato_basico() -> None:
     assert f["numero_interior"].value == ""
     assert f["colonia"].value == "CENTRO"
     assert f["nombre"].confidence == Confianza.VALIDADO
+
+
+def test_csf_sin_segundo_apellido_no_valida_el_nombre() -> None:
+    clave = _curp()
+    rfc = build_rfc(
+        nombre="Juan Carlos",
+        apellido_paterno="Pérez",
+        apellido_materno="López",
+        fecha_nacimiento=date(1990, 5, 17),
+    )
+    lineas = [line for line in _csf(rfc, clave) if line != "Segundo Apellido: LOPEZ"]
+    f = CsfParser().parse(layout(*lineas)).fields
+    assert f["apellido_materno"].value is None
+    assert f["nombre"].confidence == Confianza.ETIQUETADO
 
 
 def test_csf_rfc_invalido_y_cp_mal_formado() -> None:
