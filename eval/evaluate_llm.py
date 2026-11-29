@@ -1,12 +1,21 @@
-"""Compara los extractores de imagen A (OCR + reglas), B (OCR + LLM) y C1 (visión en Bedrock).
+"""Compara los extractores de imagen A (OCR + reglas), B (OCR + LLM), C1 (visión en Bedrock)
+y C2 (Donut, local).
 
+    uv run python eval/evaluate_llm.py --split test --solo-cache   # make eval: gratis
+    uv run python eval/evaluate_llm.py --split test         # make eval-llm: llama a Bedrock
     uv run python eval/evaluate_llm.py --split val          # elegir modelos (desarrollo)
-    uv run python eval/evaluate_llm.py --split test         # lo que reporta make eval-llm
     uv run python eval/evaluate_llm.py --split val --limite 8 --no-save   # piloto barato
 
-**Cuesta dinero** (Amazon Bedrock) y **solo acepta el dataset sintético**: se niega a leer
-documentos fuera de ``data/synthetic/``. Nunca se usa con ``data/real/``: ``eval_private.py``
-no llama a Bedrock.
+Sin ``--solo-cache`` **cuesta dinero** (Amazon Bedrock). Con ``--solo-cache`` B y C1 solo
+responden de la caché y nunca llaman a AWS; un extractor al que le falte una respuesta se
+omite del reporte (compararlo con menos documentos no sería justo).
+
+**Solo acepta el dataset sintético**: se niega a leer documentos fuera de
+``data/synthetic/``. Nunca se usa con ``data/real/``: ``eval_private.py`` no llama a Bedrock.
+
+C2 (Donut) entra si hay pesos en ``models/donut/`` (``make donut-descargar``) y PyTorch
+instalado (``uv sync --group donut``); si no, se omite con un aviso. Corre en la GPU local y
+su salida se guarda en ``data/cache/donut/``.
 
 Control del gasto:
 
@@ -31,10 +40,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
 from pathlib import Path
 
-from docextract.comparison import summarize_comparison, to_csv_rows, to_markdown
+from docextract.comparison import etiqueta, summarize_comparison, to_csv_rows, to_markdown
 from docextract.dataset import DocumentTruth
 from docextract.evaluation import DocumentEval, evaluate_image_result, load_manifest
 from docextract.extractors.bedrock_vlm import LADO, BedrockVlmExtractor
+from docextract.extractors.donut import pesos_disponibles
 from docextract.extractors.ocr_llm import OcrLlmExtractor
 from docextract.extractors.ocr_rules import OcrRulesExtractor
 from docextract.llm.bedrock import (
@@ -42,6 +52,7 @@ from docextract.llm.bedrock import (
     LlmCache,
     Presupuesto,
     PresupuestoAgotadoError,
+    SinCacheError,
     precios,
 )
 from docextract.llm.prompts import PROMPT_VERSION
@@ -51,6 +62,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SINTETICOS = ROOT / "data" / "synthetic"
 OCR_CACHE = ROOT / "data" / "cache" / "ocr"
 LLM_CACHE = ROOT / "data" / "cache" / "llm"
+DONUT_CACHE = ROOT / "data" / "cache" / "donut"
+DONUT_PESOS = ROOT / "models" / "donut"
 MODELOS_B = ("amazon.nova-micro-v1:0", "amazon.nova-lite-v1:0", "amazon.nova-pro-v1:0")
 MODELOS_C1 = ("amazon.nova-lite-v1:0", "amazon.nova-pro-v1:0", "qwen.qwen3-vl-235b-a22b")
 
@@ -79,6 +92,29 @@ class Gasto:
         self.path.write_text(json.dumps(data) + "\n", encoding="utf-8")
 
 
+def cargar_donut(model_dir: Path, fp16: bool, avisos: list[str]):
+    """El extractor C2, o ``None`` con un aviso si faltan los pesos o PyTorch."""
+    if not pesos_disponibles(model_dir):
+        avisos.append(
+            "C2 (Donut): omitido, no hay pesos en models/donut/ (`make donut-descargar`)."
+        )
+        return None
+    try:
+        from docextract.extractors.donut import DonutExtractor
+
+        return DonutExtractor(model_dir, fp16=fp16, cache_dir=DONUT_CACHE)
+    except ImportError:
+        avisos.append("C2 (Donut): omitido, falta PyTorch (`uv sync --group donut`).")
+        return None
+
+
+def dispositivo(donut) -> str:
+    if donut.device == "cpu":
+        return "CPU (float32)"
+    nombre = donut._torch.cuda.get_device_name(0)
+    return f"{nombre} ({'float16' if donut.fp16 else 'float32'})"
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -95,6 +131,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--limite", type=int, default=0, help="solo los primeros N documentos")
     parser.add_argument("--no-save", action="store_true", help="solo imprime el resumen")
     parser.add_argument("--errores", type=int, default=0, help="muestra N campos con error")
+    parser.add_argument(
+        "--solo-cache", action="store_true", help="B y C1 solo de la caché: no llama a AWS"
+    )
+    parser.add_argument("--donut", type=Path, default=DONUT_PESOS, help="pesos de C2")
+    parser.add_argument("--sin-donut", action="store_true", help="no evalúa C2")
+    parser.add_argument("--donut-fp16", action="store_true", help="C2 en float16 (GPU)")
     args = parser.parse_args(argv)
 
     solo_sinteticos(args.data)
@@ -112,7 +154,9 @@ def main(argv: list[str] | None = None) -> int:
     gasto = Gasto(LLM_CACHE / "gasto.json")
     presupuesto = Presupuesto(args.presupuesto, gastado_usd=gasto.leer())
     inicial = presupuesto.gastado_usd
-    bedrock = BedrockClient(presupuesto=presupuesto, cache=LlmCache(LLM_CACHE))
+    bedrock = BedrockClient(
+        presupuesto=presupuesto, cache=LlmCache(LLM_CACHE), solo_cache=args.solo_cache
+    )
     extractores = [OcrRulesExtractor(config=ocr_config, cache=ocr_cache)]
     extractores += [
         OcrLlmExtractor(m, bedrock=bedrock, ocr_cache=ocr_cache) for m in args.modelos_b
@@ -120,6 +164,10 @@ def main(argv: list[str] | None = None) -> int:
     extractores += [
         BedrockVlmExtractor(m, bedrock=bedrock, lado=args.lado) for m in args.modelos_c1
     ]
+    avisos: list[str] = []
+    donut = None if args.sin_donut else cargar_donut(args.donut, args.donut_fp16, avisos)
+    if donut is not None:
+        extractores.append(donut)
 
     def evaluar(extractor, truth: DocumentTruth) -> DocumentEval:
         pdf = (args.data / truth.pdf).read_bytes()
@@ -133,12 +181,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     evals: list[DocumentEval] = []
     detenido = None
+    sin_cache: dict[str, int] = {}
     pool = ThreadPoolExecutor(max_workers=args.workers)
     try:
-        futures = [pool.submit(evaluar, x, d) for x in extractores for d in documents]
+        futures = {pool.submit(evaluar, x, d): x.name for x in extractores for d in documents}
         for i, future in enumerate(as_completed(futures), 1):
             try:
                 evals.append(future.result())
+            except SinCacheError:
+                sin_cache[futures[future]] = sin_cache.get(futures[future], 0) + 1
             except PresupuestoAgotadoError as error:
                 detenido = str(error)
                 break
@@ -160,11 +211,32 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Corrida detenida por el tope: {detenido}", file=sys.stderr)
         return 2
 
+    for name, faltan in sin_cache.items():
+        avisos.append(
+            f"{etiqueta(name)}: omitido, a {faltan} de {len(documents)} documentos les falta la "
+            "respuesta en la caché (`make eval-llm` la completa, con costo)."
+        )
+    evals = [e for e in evals if e.extractor not in sin_cache]
+    extractores = [x for x in extractores if x.name not in sin_cache]
+    for aviso in avisos:
+        print(f"Aviso: {aviso}", file=sys.stderr)
+
     orden = {x.name: i for i, x in enumerate(extractores)}
     docs = {d.pdf: i for i, d in enumerate(documents)}
     evals.sort(key=lambda e: (orden[e.extractor], docs[e.truth.pdf]))
     summary = summarize_comparison(evals)
     nota = f"Imagen para C1: JPEG en color, {args.lado} px de lado mayor. Prompt v{PROMPT_VERSION}."
+    if donut is not None:
+        meta = donut.meta
+        nota += (
+            f" C2: Donut ajustado en Kaggle (época {meta.get('epoca')}, entrada "
+            f"{meta['tamano'][0]}x{meta['tamano'][1]}), inferencia en {dispositivo(donut)}; "
+            "costo $0 (no cuenta la electricidad ni el entrenamiento)."
+        )
+    if args.solo_cache:
+        nota += " B y C1 salen de la caché (`make eval`): su costo es el de la corrida original."
+    if avisos:
+        nota += "\n\n" + "\n".join(f"- {a}" for a in avisos)
     markdown = to_markdown(
         summary, title=f"Comparación de extractores de imagen, split {args.split}", nota=nota
     )
@@ -199,6 +271,9 @@ def main(argv: list[str] | None = None) -> int:
         "extractores": [x.name for x in extractores],
         "lado_c1": args.lado,
         "prompt": PROMPT_VERSION,
+        "solo_cache": args.solo_cache,
+        "donut": None if donut is None else {**donut.meta, "dispositivo": dispositivo(donut)},
+        "avisos": avisos,
         "ocr": ocr_config.key(),
         "precios": {k: precios()[k] for k in ("fuente", "fecha", "region")},
         "gasto_corrida_usd": round(presupuesto.gastado_usd - inicial, 6),

@@ -3,7 +3,11 @@
 # las muestra `make help`.
 
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test check-data ci sepomex verificar-claves tessdata synth synth-samples eval eval-llm precios-bedrock train-clasificador eval-private esqueleto api
+.PHONY: help install lint format test check-data ci sepomex verificar-claves tessdata synth synth-samples eval eval-llm precios-bedrock train-clasificador donut-datos donut-humo donut-descargar eval-private esqueleto api
+
+# C2 (Donut) entra en las comparaciones si ya descargaste los pesos: entonces se usa el grupo
+# de dependencias con PyTorch. Sin pesos, no se instala nada extra.
+DONUT := $(if $(wildcard models/donut/model.safetensors),--group donut,)
 
 help: ## Muestra esta ayuda
 	@uv run --no-project python scripts/make_help.py Makefile
@@ -43,17 +47,27 @@ synth: ## Genera el dataset sintético en data/synthetic/ (requiere make sepomex
 synth-samples: ## Regenera las muestras versionadas de data/synthetic/samples/
 	uv run python -m synth --samples
 
-eval: ## Evalúa texto y OCR (extractor A) sobre el split test y escribe reports/
+eval: ## Evalúa texto y A, y compara A, B, C1 y C2 en test (gratis: B y C1 salen de la caché)
 	uv run python eval/evaluate.py --split test
+	uv run $(DONUT) python eval/evaluate_llm.py --split test --solo-cache
 
-eval-llm: ## Compara A, B y C1 en test con Bedrock (cuesta; tope acumulado de 10 USD)
-	uv run python eval/evaluate_llm.py --split test
+eval-llm: ## Compara A, B, C1 y C2 en test llamando a Bedrock (cuesta; tope acumulado de 10 USD)
+	uv run $(DONUT) python eval/evaluate_llm.py --split test
 
 precios-bedrock: ## Muestra los precios actuales de Bedrock contra src/docextract/llm/precios_bedrock.json
 	uv run python scripts/precios_bedrock.py
 
 train-clasificador: ## Entrena el clasificador TF-IDF + regresión logística y escribe reports/clasificador.md
 	uv run python training/train_clasificador.py
+
+donut-datos: ## Prepara train y val para Kaggle en data/donut/donut-fea-sinteticos.zip
+	uv run python training/preparar_donut.py
+
+donut-humo: ## Corre el notebook de Kaggle en local con datos mínimos (requiere uv sync --group donut)
+	uv run --group donut python training/probar_notebook.py
+
+donut-descargar: ## Descarga y verifica los pesos de Donut (make donut-descargar NOTEBOOK=usuario/notebook)
+	uv run --group donut python scripts/descargar_donut.py --notebook $(NOTEBOOK)
 
 eval-private: ## Evalúa con tus documentos reales de data/real/ (solo imprime conteos)
 	uv run python eval/eval_private.py
