@@ -102,8 +102,9 @@ _ESPACIOS = re.compile(r"\s+")
 def de_secuencia(secuencia: str, campos: Iterable[str]) -> dict[str, str | None]:
     """Los valores de una secuencia generada; ``None`` = el campo no aparece.
 
-    Tolera lo que puede salir mal al generar: un campo sin cierre (se toma hasta el siguiente
-    token), campos repetidos (se toma el primero) y espacios que agrega el tokenizador.
+    Tolera lo que puede salir mal al generar: un campo sin cierre o cerrado con otro token (se
+    toma hasta el siguiente token), campos repetidos (se toma el primero) y espacios que agrega
+    el tokenizador.
 
     >>> de_secuencia("<tarea_ine><s_calle> AV  JUAREZ</s_calle><s_numero_interior>"
     ...              "</s_numero_interior><s_colonia>CENTRO</s>", ["calle", "numero_interior",
@@ -112,15 +113,16 @@ def de_secuencia(secuencia: str, campos: Iterable[str]) -> dict[str, str | None]
     """
     out: dict[str, str | None] = {}
     for campo in campos:
-        abre, cierra = tokens_campo(campo)
+        abre, _ = tokens_campo(campo)
         inicio = secuencia.find(abre)
         if inicio < 0:
             out[campo] = None
             continue
         inicio += len(abre)
-        fin = secuencia.find(cierra, inicio)
+        # El valor termina en el siguiente token, sea su cierre o no: los valores nunca
+        # llevan "<", y un campo sin cierre no debe tragarse los tokens de otros campos.
+        fin = secuencia.find("<", inicio)
         if fin < 0:
-            siguiente = secuencia.find("<", inicio)
-            fin = siguiente if siguiente >= 0 else len(secuencia)
+            fin = len(secuencia)
         out[campo] = _ESPACIOS.sub(" ", secuencia[inicio:fin]).strip()
     return out

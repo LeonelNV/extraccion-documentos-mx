@@ -70,6 +70,15 @@ def test_lee_salidas_rotas():
     }
 
 
+def test_un_campo_mal_cerrado_no_se_traga_a_los_demas():
+    # Salida real de C2 en test: el código postal abrió y lo cerró el token de otro campo.
+    secuencia = "<s_codigo_postal>Lumsda</s_colonia><s_codigo_postal> 545.70</s_codigo_postal>"
+    assert donut_formato.de_secuencia(secuencia, ["codigo_postal", "colonia"]) == {
+        "codigo_postal": "Lumsda",
+        "colonia": None,
+    }
+
+
 def test_tokens_especiales_sin_repetir():
     campos = preparar_donut.campos_por_tipo()
     tokens = donut_formato.tokens_especiales(campos)
