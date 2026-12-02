@@ -21,7 +21,7 @@ import io
 import json
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -85,7 +85,7 @@ class DonutExtractor:
         self.catalog = catalog
         self._torch = torch
         self._lock = threading.Lock()
-        """La evaluación llama en paralelo; la GPU procesa un documento a la vez."""
+        """La evaluación llama en paralelo; el modelo procesa un documento a la vez."""
         self.cache_dir = cache_dir
         manifest = json.loads((model_dir / "manifest.json").read_text(encoding="utf-8"))
         self.version = hashlib.sha256(
@@ -95,23 +95,27 @@ class DonutExtractor:
     # -- interfaz común de los extractores de imagen ---------------------------------------
 
     def extract(self, images: Sequence[Image], doc_type: DocType) -> ExtractionResult:
-        start = time.perf_counter()
-        jpeg = _jpeg(images[0], self.lado)
-        return self._leer(jpeg, doc_type, start, clave=None).result
+        return self._leer(lambda: _jpeg(images[0], self.lado), doc_type, clave=None).result
 
     def extract_pdf(self, pdf: bytes, doc_type: DocType) -> DonutResult:
-        start = time.perf_counter()
         clave = hashlib.sha256(pdf).hexdigest() if self.cache_dir else None
         if clave is not None and (guardado := self._cache_get(clave, doc_type)) is not None:
             return guardado
-        (jpeg,) = pdf_a_imagenes(pdf, lado=self.lado, max_paginas=1)
-        out = self._leer(jpeg, doc_type, start, clave=clave)
-        return out
+
+        def pagina() -> bytes:
+            (jpeg,) = pdf_a_imagenes(pdf, lado=self.lado, max_paginas=1)
+            return jpeg
+
+        return self._leer(pagina, doc_type, clave=clave)
 
     # -- generación ------------------------------------------------------------------------
 
     def generar(self, jpeg: bytes, doc_type: DocType) -> str:
         """La secuencia que genera el modelo para una imagen (JPEG)."""
+        with self._lock:
+            return self._generar(jpeg, doc_type)
+
+    def _generar(self, jpeg: bytes, doc_type: DocType) -> str:
         from PIL import Image
 
         torch = self._torch
@@ -119,7 +123,7 @@ class DonutExtractor:
         imagen = Image.open(io.BytesIO(jpeg)).convert("RGB")
         pixeles = self.processor(imagen, return_tensors="pt").pixel_values
         tarea = tokenizer.convert_tokens_to_ids(donut_formato.token_tarea(doc_type.value))
-        with self._lock, torch.inference_mode():
+        with torch.inference_mode():
             salida = self.model.generate(
                 pixel_values=pixeles.to(self.device, dtype=self.dtype),
                 decoder_input_ids=torch.tensor([[tarea]], device=self.device),
@@ -130,10 +134,15 @@ class DonutExtractor:
         return tokenizer.decode(salida[0], skip_special_tokens=False)
 
     def _leer(
-        self, jpeg: bytes, doc_type: DocType, start: float, *, clave: str | None
+        self, obtener_jpeg: Callable[[], bytes], doc_type: DocType, *, clave: str | None
     ) -> DonutResult:
-        secuencia = self.generar(jpeg, doc_type)
-        latencia = (time.perf_counter() - start) * 1000
+        # Un documento a la vez, de la imagen a la secuencia. El reloj empieza dentro del
+        # candado: la evaluación llama desde varios hilos y la espera por la GPU no es parte
+        # de la latencia de un documento.
+        with self._lock:
+            start = time.perf_counter()
+            secuencia = self._generar(obtener_jpeg(), doc_type)
+            latencia = (time.perf_counter() - start) * 1000
         if clave is not None:
             self._cache_put(clave, doc_type, secuencia, latencia)
         return self._resultado(doc_type, secuencia, latencia)
