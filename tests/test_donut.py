@@ -267,6 +267,28 @@ def test_resultado_de_donut_pasa_por_la_validacion():
     assert vacia.result.fields == {}
 
 
+def test_cache_de_donut_dañada_cuenta_como_faltante(tmp_path):
+    """Un apagón dejó archivos de caché en ceros: se generan de nuevo en lugar de fallar."""
+    from docextract.extractors.donut import DonutExtractor
+    from docextract.schemas import DocType
+
+    extractor = object.__new__(DonutExtractor)
+    extractor.name = "donut"
+    extractor.campos = preparar_donut.campos_por_tipo()
+    extractor.catalog = None
+    extractor.cache_dir = tmp_path
+    extractor.version = "v"
+
+    extractor._cache_put("a", DocType.CURP, "<tarea_curp><s_nombre>ANA</s_nombre></s>", 7.0)
+    guardado = extractor._cache_get("a", DocType.CURP)
+    assert guardado is not None and guardado.result.latency_ms == 7.0
+    assert not list(tmp_path.rglob("*.tmp"))
+
+    for contenido in (b"\x00" * 200, b"", b'{"secuencia": "x"}'):
+        extractor._cache_path("a", DocType.CURP).write_bytes(contenido)
+        assert extractor._cache_get("a", DocType.CURP) is None
+
+
 PESOS = ROOT / "models" / "donut"
 
 

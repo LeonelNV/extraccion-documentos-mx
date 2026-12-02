@@ -169,11 +169,20 @@ class DonutExtractor:
         path = self._cache_path(clave, doc_type)
         if not path.exists():
             return None
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return self._resultado(doc_type, data["secuencia"], data["latencia_ms"])
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            secuencia, latencia = data["secuencia"], data["latencia_ms"]
+        except (ValueError, KeyError, TypeError):
+            # Un apagón puede dejar el archivo en ceros; generar de nuevo es gratis.
+            return None
+        return self._resultado(doc_type, secuencia, latencia)
 
     def _cache_put(self, clave: str, doc_type: DocType, secuencia: str, latencia: float) -> None:
         path = self._cache_path(clave, doc_type)
         path.parent.mkdir(parents=True, exist_ok=True)
         data = {"secuencia": secuencia, "latencia_ms": latencia}
-        path.write_text(json.dumps(data, ensure_ascii=False) + "\n", encoding="utf-8")
+        # Como las cachés de OCR y de Bedrock: a un temporal y luego se renombra, para no dejar
+        # un archivo a medias si el proceso se corta.
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False) + "\n", encoding="utf-8")
+        tmp.replace(path)
