@@ -133,7 +133,7 @@ make eval      # evaluación en test y comparación A, B, C1 y C2 (gratis: B y C
 make train-clasificador   # entrena el clasificador y escribe reports/clasificador.md
 make eval-llm  # compara A, B, C1 y C2 llamando a Bedrock (cuesta; tope acumulado de 10 USD)
 make donut-datos          # train y val para entrenar Donut en Kaggle (ver training/README.md)
-make donut-descargar NOTEBOOK=<usuario>/<notebook>   # pesos de Donut, verificados
+make donut-descargar      # instala los pesos de Donut de data/donut/descarga/, verificados
 make test      # pruebas
 make lint      # ruff
 make help      # todos los objetivos

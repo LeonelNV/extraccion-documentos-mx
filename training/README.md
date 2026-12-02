@@ -18,8 +18,9 @@ nunca sale de tu equipo.
 
 - Cuenta de Kaggle con el teléfono verificado (sin eso no hay GPU ni internet en los
   notebooks).
-- Para `make donut-descargar`: token de API en `~/.kaggle/access_token` (formato nuevo,
-  `KGAT_...`). El CLI de Kaggle (≥ 2.2.5, en el grupo `donut`) lo lee de ahí.
+- Para `make donut-descargar NOTEBOOK=...` (bajar el output con el CLI): token de API en
+  `~/.kaggle/access_token` (formato nuevo, `KGAT_...`). El CLI de Kaggle (≥ 2.2.5, en el
+  grupo `donut`) lo lee de ahí.
 - PyTorch con CUDA en local: `uv sync --group donut` (~2.5 GB). Instala torch 2.9.1 para
   CUDA 12.6, que funciona con drivers ≥ 560. `make install` (`uv sync --locked`) lo quita;
   vuelve a correr `uv sync --group donut` después.
@@ -73,41 +74,68 @@ Los pesos del piloto no sirven (entrena unos cuantos pasos) y no se guardan en e
 
 ### 4. Entrenamiento completo (hasta ~11 h)
 
-1. En la primera celda de código cambia a `MODO = "completo"` y ajusta `EPOCAS` si el piloto
-   lo sugirió.
-2. **Save Version** (arriba a la derecha) → **Save & Run All (Commit)** → **Save**.
-3. Corre en segundo plano: puedes cerrar el navegador. El avance se ve en el ícono de
-   versiones (**View Active Events** o la versión en curso → *Logs*). Cada 50 pasos imprime la
-   pérdida, los segundos por paso y la memoria. Al final de cada época imprime la exactitud
-   en val y si guardó el modelo.
-4. Al terminar, la pestaña **Output** de esa versión tiene:
-   - `modelo/`: la mejor época (pesos, procesador, `donut_fea.json`, `manifest.json`);
-   - `checkpoint/estado.pt` (~2.4 GB): para seguir entrenando, no se descarga;
-   - `metricas.json`: pérdida y exactitud en val por época.
+En la primera celda de código cambia a `MODO = "completo"` y ajusta `EPOCAS` si el piloto lo
+sugirió. Hay dos formas de correrlo; el notebook es el mismo.
 
-El loop se detiene solo antes de las 11 h, porque si Kaggle corta la sesión a las 12 h no
-guarda nada. También para tras 3 épocas sin mejorar en val (`PACIENCIA`).
+**A. En la sesión interactiva** (empieza de inmediato; la cola de *Save & Run All* puede
+tardar horas):
 
-**Si el tiempo no alcanza.** Crea otra versión: **Add Input → Your Work → Notebooks →
-`donut-fea`** (el output anterior queda como entrada), deja `REANUDAR = True` y vuelve a
-hacer *Save & Run All*. Sigue desde la última época guardada y conserva el mejor modelo.
+1. Si la sesión del piloto sigue abierta, **detenla y abre una nueva**: el límite de Kaggle
+   cuenta desde que abre la sesión, pero el reloj del notebook (`LIMITE_HORAS`) empieza en la
+   primera celda de código. En una sesión nueva coinciden.
+2. **Run All** en cuanto arranque la sesión.
+3. Deja la pestaña abierta y el equipo sin suspenderse. Kaggle puede detener una sesión
+   interactiva sin actividad o si se pierde la conexión del navegador, y al detenerse **borra
+   `/kaggle/working/`**.
+4. Cada vez que val mejora imprime `Mejor hasta ahora: guardado en ... y modelo.zip`. Ese
+   `modelo.zip` (~810 MB) es lo único que hay que descargar. Si quieres un respaldo a medio
+   entrenamiento, descárgalo en ese momento.
+5. Al terminar (la última celda imprime `Tiempo total`), descarga `modelo.zip`: panel derecho
+   → **Output** → `/kaggle/working` → ⋮ junto a `modelo.zip` → **Download**. **Después**
+   detén la sesión.
 
-### 5. Descargar los pesos y evaluar
+**B. En segundo plano** (**Save Version → Save & Run All (Commit)**): puedes cerrar el
+navegador, y Kaggle guarda `/kaggle/working/` como *Output* de la versión. El avance se ve en
+la versión en curso → *Logs*.
+
+En las dos formas, cada 50 pasos imprime la pérdida, los segundos por paso y la memoria, y al
+final de cada época la exactitud en val. `/kaggle/working/` queda con:
+
+- `modelo.zip`: la mejor época, lista para descargar;
+- `modelo/`: lo mismo, sin empaquetar;
+- `checkpoint/estado.pt` (~2.4 GB): para seguir entrenando, no se descarga;
+- `metricas.json`: pérdida y exactitud en val por época.
+
+El loop se detiene solo antes de `LIMITE_HORAS` (11 h): si Kaggle corta la sesión, se pierde
+lo que no se haya guardado o descargado. También para tras 3 épocas sin mejorar en val
+(`PACIENCIA`).
+
+**Si el tiempo no alcanza** (solo en la forma B, porque necesita el output guardado): crea
+otra versión con **Add Input → Your Work → Notebooks → `donut-fea`**, deja `REANUDAR = True` y
+vuelve a hacer *Save & Run All*. Sigue desde la última época guardada.
+
+### 5. Instalar los pesos y evaluar
 
 ```bash
 uv sync --group donut
-make donut-descargar NOTEBOOK=<usuario>/donut-fea   # solo modelo/ (~810 MB), verifica SHA-256
-make eval                                            # tabla A, B, C1 y C2 en test, sin costo
 ```
 
-`make donut-descargar` baja `modelo/` del output de la **última versión** del notebook y no
-toca `models/donut/` si un archivo no coincide con `manifest.json`, si son los pesos del
-piloto o si el formato de secuencia no es el del repositorio. Si prefieres descargarlo desde
-la web (*Output → Download*):
+- **Forma A (interactiva):** pon el `modelo.zip` descargado en `data/donut/descarga/` del
+  repositorio (crea la carpeta; está ignorada por git) y corre `make donut-descargar`.
+- **Forma B (segundo plano):** `make donut-descargar NOTEBOOK=<usuario>/donut-fea` lo baja del
+  output de la última versión con el CLI de Kaggle (solo `modelo/`).
+
+Después:
 
 ```bash
-uv run --group donut python scripts/descargar_donut.py --desde ~/Downloads/output.zip
+make eval        # tabla A, B, C1 y C2 en test, sin costo
 ```
+
+`make donut-descargar` instala en `models/donut/` solo si cada archivo coincide con su SHA-256
+de `manifest.json`, si son los pesos del entrenamiento completo (no del piloto) y si el formato
+de secuencia es el del repositorio. Si algo falla, no toca `models/donut/`. En
+`data/donut/descarga/` también acepta los archivos de `modelo/` sueltos o un zip con otro
+nombre (por ejemplo `modelo (1).zip`), siempre que haya uno solo.
 
 C2 corre en tu GPU en float32, un documento a la vez. `--donut-fp16` en
 `eval/evaluate_llm.py` prueba float16, que puede ser más rápido, pero en las GTX 16xx hay
