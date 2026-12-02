@@ -168,5 +168,7 @@ evaluación, guardado, checkpoint), no la calidad.
   y RFCs). Se agregan como piezas del modelo Unigram, no como tokens especiales (esos
   insertan un espacio después: "MAGAÑ A"). El notebook comprueba con los 2,300 documentos que
   cada secuencia se recupera exacta.
+- **float32 en local.** En val, float16 dio la misma exactitud (76.8% contra 76.7% de campos)
+  y tardó el doble en la GTX 1660 SUPER (1.9 s contra 0.9 s por documento).
 - **La métrica de val del notebook es solo para elegir la época** (comparación exacta). La
   que se reporta sale de `make eval`, con la misma normalización y validación que B y C1.
