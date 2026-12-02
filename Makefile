@@ -66,8 +66,8 @@ donut-datos: ## Prepara train y val para Kaggle en data/donut/donut-fea-sintetic
 donut-humo: ## Corre el notebook de Kaggle en local con datos mínimos (requiere uv sync --group donut)
 	uv run --group donut python training/probar_notebook.py
 
-donut-descargar: ## Descarga y verifica los pesos de Donut (make donut-descargar NOTEBOOK=usuario/notebook)
-	uv run --group donut python scripts/descargar_donut.py --notebook $(NOTEBOOK)
+donut-descargar: ## Verifica e instala los pesos de Donut de data/donut/descarga/ (o NOTEBOOK=usuario/notebook)
+	uv run --group donut python scripts/descargar_donut.py $(if $(NOTEBOOK),--notebook $(NOTEBOOK),--desde data/donut/descarga)
 
 eval-private: ## Evalúa con tus documentos reales de data/real/ (solo imprime conteos)
 	uv run python eval/eval_private.py

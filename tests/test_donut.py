@@ -275,3 +275,35 @@ def test_donut_real_lee_una_muestra():
     out = extractor.extract_pdf((SAMPLES / truth["pdf"]).read_bytes(), DocType.INE)
     assert out.valida
     assert out.result.fields
+
+
+def _zip_de(origen: Path, zip_path: Path) -> Path:
+    with zipfile.ZipFile(zip_path, "w") as z:
+        for path in origen.iterdir():
+            z.write(path, f"modelo/{path.name}")
+    return zip_path
+
+
+@pytest.mark.parametrize("forma", ["modelo.zip en la carpeta", "archivos sueltos"])
+def test_descarga_desde_la_carpeta_de_descarga(tmp_path, forma):
+    """Sesión interactiva: lo bajado a mano va a data/donut/descarga/."""
+    origen = _modelo_falso(tmp_path / "kaggle" / "modelo")
+    descarga = tmp_path / "descarga"
+    descarga.mkdir()
+    if forma == "archivos sueltos":
+        for path in origen.iterdir():
+            (descarga / path.name).write_bytes(path.read_bytes())
+    else:
+        _zip_de(origen, descarga / "modelo (1).zip")  # el navegador puede renombrarlo
+    destino = tmp_path / "donut"
+    assert descargar_donut.main(["--desde", str(descarga), "--destino", str(destino)]) == 0
+    assert (destino / "model.safetensors").read_bytes() == b"pesos"
+
+
+def test_descarga_avisa_si_no_hay_nada(tmp_path, capsys):
+    vacia = tmp_path / "descarga"
+    vacia.mkdir()
+    assert descargar_donut.main(["--desde", str(vacia), "--destino", str(tmp_path / "d")]) == 1
+    assert "ninguno" in capsys.readouterr().err
+    falta = tmp_path / "no-existe"
+    assert descargar_donut.main(["--desde", str(falta), "--destino", str(tmp_path / "d")]) == 1

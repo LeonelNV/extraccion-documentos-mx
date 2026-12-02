@@ -2,16 +2,17 @@
 
 Uso::
 
-    make donut-descargar NOTEBOOK=<usuario>/<notebook>          # del output del notebook
-    uv run --group donut python scripts/descargar_donut.py --notebook <usuario>/<notebook>
-    uv run python scripts/descargar_donut.py --desde ~/Downloads/output.zip   # bajado a mano
+    make donut-descargar                    # lo que pusiste en data/donut/descarga/
+    make donut-descargar NOTEBOOK=<usuario>/<notebook>          # del output de una versión
+    uv run python scripts/descargar_donut.py --desde ~/Downloads/modelo.zip
+
+Con ``--desde`` toma lo que descargaste desde la web: ``modelo.zip`` (lo escribe el notebook),
+un zip del *Output* completo, o una carpeta con cualquiera de ellos o con los archivos de
+``modelo/``. Es el camino para una **sesión interactiva**, cuyo output no queda en Kaggle.
 
 Con ``--notebook`` usa el CLI de Kaggle (``kaggle kernels output``) para bajar solo
-``modelo/`` del output de la **última versión** del notebook. El CLI lee tu token de
-``~/.kaggle/access_token``; este script nunca lo lee ni lo imprime.
-
-Con ``--desde`` toma una carpeta o un zip que descargaste desde la web (pestaña *Output* del
-notebook) y que contenga ``modelo/``.
+``modelo/`` del output de la **última versión guardada** del notebook (*Save & Run All*). El
+CLI lee tu token de ``~/.kaggle/access_token``; este script nunca lo lee ni lo imprime.
 
 Antes de instalar comprueba:
 
@@ -78,10 +79,33 @@ def verificar(carpeta: Path) -> dict:
 
 
 def _buscar_modelo(raiz: Path) -> Path:
-    candidatos = [p.parent for p in raiz.rglob("donut_fea.json") if p.parent.name == "modelo"]
+    """La carpeta con los archivos del modelo (la que tiene ``donut_fea.json``)."""
+    candidatos = [p.parent for p in raiz.rglob("donut_fea.json")]
     if len(candidatos) != 1:
-        raise ModeloInvalidoError(f"Esperaba una carpeta modelo/ en {raiz}, hay {len(candidatos)}")
+        raise ModeloInvalidoError(
+            f"Esperaba un solo modelo (donut_fea.json) en {raiz}, hay {len(candidatos)}"
+        )
     return candidatos[0]
+
+
+def _abrir_desde(desde: Path, tmp: Path) -> Path:
+    """La raíz donde buscar el modelo: el zip descomprimido o la carpeta tal cual."""
+    if not desde.exists():
+        raise ModeloInvalidoError(f"No existe {desde}")
+    zip_path = desde
+    if desde.is_dir():
+        if any(desde.rglob("donut_fea.json")):
+            return desde
+        zips = sorted(desde.glob("*.zip"))
+        if len(zips) != 1:
+            nombres = ", ".join(z.name for z in zips) or "ninguno"
+            raise ModeloInvalidoError(
+                f"En {desde} no hay archivos del modelo y esperaba un solo zip (hay: {nombres})"
+            )
+        zip_path = zips[0]
+    with zipfile.ZipFile(zip_path) as z:
+        z.extractall(tmp)
+    return tmp
 
 
 def _kaggle(notebook: str, destino: Path) -> None:
@@ -115,23 +139,20 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     fuente = parser.add_mutually_exclusive_group(required=True)
     fuente.add_argument("--notebook", help="<usuario>/<notebook>, como en la URL de Kaggle")
-    fuente.add_argument("--desde", type=Path, help="carpeta o zip del output bajado a mano")
+    fuente.add_argument("--desde", type=Path, help="zip o carpeta descargados a mano")
     parser.add_argument("--destino", type=Path, default=DESTINO)
     args = parser.parse_args(argv)
 
     with tempfile.TemporaryDirectory() as tmp:
         raiz = Path(tmp)
-        if args.notebook:
-            if not NOTEBOOK_RE.match(args.notebook):
-                print("--notebook va como <usuario>/<notebook>", file=sys.stderr)
-                return 2
-            _kaggle(args.notebook, raiz)
-        elif args.desde.is_file():
-            with zipfile.ZipFile(args.desde) as z:
-                z.extractall(raiz)
-        else:
-            raiz = args.desde
         try:
+            if args.notebook:
+                if not NOTEBOOK_RE.match(args.notebook):
+                    print("--notebook va como <usuario>/<notebook>", file=sys.stderr)
+                    return 2
+                _kaggle(args.notebook, raiz)
+            else:
+                raiz = _abrir_desde(args.desde, raiz)
             meta = instalar(_buscar_modelo(raiz), args.destino)
         except ModeloInvalidoError as error:
             print(f"No se instaló: {error}", file=sys.stderr)
