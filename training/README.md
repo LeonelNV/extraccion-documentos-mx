@@ -107,7 +107,7 @@ final de cada época la exactitud en val. `/kaggle/working/` queda con:
 - `metricas.json`: pérdida y exactitud en val por época.
 
 El loop se detiene solo antes de `LIMITE_HORAS` (11 h): si Kaggle corta la sesión, se pierde
-lo que no se haya guardado o descargado. También para tras 3 épocas sin mejorar en val
+lo que no se haya guardado o descargado. También para tras 8 épocas sin mejorar en val
 (`PACIENCIA`).
 
 **Si el tiempo no alcanza** (solo en la forma B, porque necesita el output guardado): crea
@@ -153,6 +153,31 @@ Corre las celdas del notebook en local con 6 documentos de train, 4 de val e im�
 640×480. Comprueba que todo corre de principio a fin (datos, tokens, entrenamiento,
 evaluación, guardado, checkpoint), no la calidad.
 
+### Corridas
+
+Las dos en una T4 de Kaggle, en sesión interactiva, con entrada de 1280×960 (~0.69 s por
+paso, ~12 min por época).
+
+| Corrida | Épocas | Horas | Mejor época | Val (notebook): campos / documentos | Val (`make eval`) | Test (`make eval`) |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 12 de 12 | < 3 | 12 (la última) | 75.7% / — | 34.3% docs, 76.7% campos | 24.9% docs, 71.0% campos |
+| 2 (instalada) | 36 de 36 | 7.3 | 28 | 79.7% / 35.4% | 40.4% docs, 81.5% campos | 30.2% docs, 74.7% campos |
+
+En la primera la mejor época fue la última, así que valía la pena seguir. La segunda empezó
+de cero con `EPOCAS = 36` y `PACIENCIA = 8`. Su curva en val (métrica del notebook, campos
+exactos; pérdida de train):
+
+| Época | 1 | 2 | 3 | 5 | 8 | 12 | 16 | 21 | 24 | 28 | 32 | 36 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Val campos | 0.0% | 40.3% | 63.9% | 68.9% | 73.8% | 74.8% | 75.7% | 77.9% | 78.0% | **79.7%** | 79.3% | 79.0% |
+| Pérdida | 6.29 | 1.57 | 0.43 | 0.13 | 0.046 | 0.018 | 0.009 | 0.004 | 0.003 | 0.001 | 0.002 | 0.002 |
+
+Casi todo se aprende en las primeras 8 épocas; después sube despacio y desde la 21 se queda
+alrededor de 79%. La pérdida de train llega a ~0.002: el modelo ya reproduce train casi
+exacto, y lo que falla en val es generalizar (texto chico de la INE, fotos), no falta de
+entrenamiento. El modelo se eligió en val, comparando las dos corridas con `make eval` en
+val, antes de evaluarlo en test.
+
 ### Decisiones
 
 - **Una imagen por documento, la página 1.** Los escaneos y fotos son de una página, y en la
@@ -168,7 +193,8 @@ evaluación, guardado, checkpoint), no la calidad.
   y RFCs). Se agregan como piezas del modelo Unigram, no como tokens especiales (esos
   insertan un espacio después: "MAGAÑ A"). El notebook comprueba con los 2,300 documentos que
   cada secuencia se recupera exacta.
-- **float32 en local.** En val, float16 dio la misma exactitud (76.8% contra 76.7% de campos)
-  y tardó el doble en la GTX 1660 SUPER (1.9 s contra 0.9 s por documento).
+- **float32 en local.** Con el primer modelo, en val float16 dio la misma exactitud (76.8%
+  contra 76.7% de campos) y tardó el doble en la GTX 1660 SUPER (1.9 s contra 0.9 s por
+  documento).
 - **La métrica de val del notebook es solo para elegir la época** (comparación exacta). La
   que se reporta sale de `make eval`, con la misma normalización y validación que B y C1.

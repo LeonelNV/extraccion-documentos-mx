@@ -62,16 +62,16 @@ El router (texto vs. imagen) acierta en los 300.
 | C1: Nova Lite (imagen) | 12.4% | 58.3% | 1.5 s | $0.00019 |
 | C1: Nova Pro (imagen) | 13.6% | 59.3% | 2.0 s | $0.00254 |
 | **C1: Qwen3-VL 235B (imagen)** (elegido en val) | **75.1%** | **95.9%** | 2.7 s | $0.00179 |
-| C2: Donut, local (GTX 1660 SUPER) | 24.9% | 71.0% | **0.9 s** | $0 |
+| C2: Donut, local (GTX 1660 SUPER) | 30.2% | 74.7% | **1.0 s** | $0 |
 
 Por tipo y modalidad, documentos 100% correctos:
 
 | Documento | A | B: Nova Pro | C1: Qwen3-VL | C2: Donut |
 |---|---:|---:|---:|---:|
 | CURP escaneo (22) / foto (5) | 86.4% / 60.0% | 86.4% / 60.0% | 100.0% / 100.0% | 86.4% / 40.0% |
-| CSF escaneo (18) / foto (4) | 77.8% / 25.0% | 77.8% / 25.0% | 77.8% / 50.0% | 50.0% / 0.0% |
-| INE escaneo (27) / foto (45) | 81.5% / 26.7% | 66.7% / 28.9% | 74.1% / 60.0% | 14.8% / 0.0% |
-| Comprobante escaneo (15) / foto (33) | 60.0% / 33.3% | 60.0% / 24.2% | 93.3% / 69.7% | 26.7% / 12.1% |
+| CSF escaneo (18) / foto (4) | 77.8% / 25.0% | 77.8% / 25.0% | 77.8% / 50.0% | 66.7% / 0.0% |
+| INE escaneo (27) / foto (45) | 81.5% / 26.7% | 66.7% / 28.9% | 74.1% / 60.0% | 25.9% / 0.0% |
+| Comprobante escaneo (15) / foto (33) | 60.0% / 33.3% | 60.0% / 24.2% | 93.3% / 69.7% | 46.7% / 12.1% |
 | Comprobante de diseño no visto (20) | 30.0% | 35.0% | 90.0% | 0.0% |
 
 Cómo leer estos números:
@@ -84,9 +84,9 @@ Cómo leer estos números:
 - **C1 con Qwen3-VL es el mejor extractor de imagen**, sobre todo en fotos y en el diseño de comprobante no visto, donde las reglas no generalizan. Cuesta menos de 2 décimas de centavo de dólar por documento (unos $1.79 por cada 1,000) y responde en menos de 3 s.
 - **B con un LLM no supera a las reglas** con el mismo OCR: si el OCR leyó mal, el LLM no lo arregla, y a veces agrega errores, como confundir los renglones del domicilio. Nova Pro llega al nivel de A en la CURP y la CSF.
 - **C1 con Nova no sirve para estos documentos:** desalinea los renglones del domicilio, deja fechas incompletas y lee mal la CURP.
-- **C2 con Donut no alcanza a A ni a C1**, aunque es el más rápido (0.9 s en una GPU de escritorio) y no cuesta por documento. Lee bien lo que es grande y fijo: la CURP de la constancia (92.6% de los campos), el sexo de la INE (97.2%) y el número interior. Falla en el texto chico: en la INE confunde dígitos de la CURP (23.6% de CURPs exactas), la fecha y el código postal, y en fotos de INE no deja ningún documento completo. Con el diseño de comprobante no visto inventa texto (0% de documentos, 37.5% de campos): entrenado solo con 3 diseños, aprendió dónde están los campos en esos diseños, no a leer cualquier recibo.
-- **De val a test C2 baja** de 34.3% a 24.9% de documentos completos. La mayor parte es el diseño no visto, que solo está en test; sin él queda en 28.2%. El último cambio al lector de secuencias se hizo al revisar errores de test: un campo mal cerrado se tragaba los tokens de otros. Es una corrección del formato, no un ajuste; en val no cambió nada y en test subió los campos correctos de 69.9% a 71.0%.
-- **La mejor época de Donut fue la última (12 de 12)**, así que es probable que con más épocas mejore. El tamaño 1280×960 también limita el texto chico de la INE.
+- **C2 con Donut no alcanza a C1 ni a A en documentos completos**, aunque en campos correctos ya supera a A (74.7% contra 72.1%), es el más rápido (1.0 s en una GPU de escritorio) y no cuesta por documento. Lee bien lo que es grande y fijo: el nombre de la CSF (100%), el sexo de la INE (98.6%) y el número interior. Falla en el texto chico: en la INE confunde dígitos de la CURP (30.6% de CURPs exactas), la fecha y el código postal, y en fotos de INE no deja ningún documento completo. Con el diseño de comprobante no visto inventa texto (0% de documentos, 41.9% de campos): entrenado solo con 3 diseños, aprendió dónde están los campos en esos diseños, no a leer cualquier recibo.
+- **De val a test C2 baja** de 40.4% a 30.2% de documentos completos. La mayor parte es el diseño no visto, que solo está en test; sin él queda en 34.2%. El último cambio al lector de secuencias se hizo al revisar errores de test con el primer modelo: un campo mal cerrado se tragaba los tokens de otros. Es una corrección del formato, no un ajuste; en val no cambió nada y en test subió los campos correctos de 69.9% a 71.0%.
+- **Donut se entrenó dos veces.** En la primera corrida (12 épocas) la mejor época fue la última; en la segunda (36 épocas, 7.3 h en una T4) la mejor en val fue la 28 y desde la 21 se estanca alrededor de 79% de campos (curva en [training/README.md](training/README.md)). Se eligió el modelo nuevo en val (40.4% contra 34.3% de documentos) antes de evaluarlo en test, donde sube de 24.9% a 30.2%. La curva plana indica que más épocas ya no ayudan; lo que probablemente limita (no se probó) es el tamaño de entrada (1280×960, poco para el texto chico de la INE) y que solo vio 3 diseños de comprobante.
 - **El costo se midió**, no se estimó: tokens que reporta Bedrock por los precios de la Price List API de AWS (us-east-1, noviembre de 2026). Comparar los 6 modelos en val y test, con el piloto y una corrección del prompt, costó $2.96 USD según los tokens reportados.
 - **Solo modelos que corren en us-east-1**, por restricciones de la cuenta de AWS usada. Claude en Bedrock solo se ofrece con inferencia entre regiones, así que no entró en la comparación; el proveedor es configurable para agregarlo.
 - **En la CURP solo se miden curp, nombre y apellidos**, porque son los únicos campos que la constancia imprime. Sexo, fecha y entidad de nacimiento y nacionalidad se deducen de la CURP.
