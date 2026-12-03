@@ -185,3 +185,26 @@ def test_openapi_documenta_el_contrato():
     assert {"warnings", "documentos"} <= set(respuesta)
     formulario = esquema["paths"]["/extract"]["post"]["requestBody"]["content"]
     assert "multipart/form-data" in formulario
+
+
+def test_bedrock_vlm_sin_modelo_usa_qwen():
+    """El modelo elegido en val; crearlo no llama a AWS (el cliente es perezoso)."""
+    extractor = crear_extractor("bedrock_vlm")
+    assert extractor.name.endswith("/qwen.qwen3-vl-235b-a22b")
+    assert extractor.bedrock.cache is None
+
+
+class ExtractorCaido(ExtractorFalso):
+    def extract_pdf(self, pdf: bytes, doc_type: DocType):
+        raise RuntimeError("ThrottlingException con datos que no deben salir: RIMG660611")
+
+
+def test_extractor_caido_es_503_sin_detalles(caplog):
+    with caplog.at_level(logging.DEBUG), cliente(extractor=ExtractorCaido()) as c:
+        r = c.post("/extract", files=subir(FOTOS, ("ine",)))
+    assert r.status_code == 503
+    assert r.json()["detail"]["code"] == "EXTRACTOR_NO_DISPONIBLE"
+    assert r.json()["detail"]["campo"] == "ine"
+    registro = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert "RuntimeError" in registro
+    assert "RIMG660611" not in registro + r.text

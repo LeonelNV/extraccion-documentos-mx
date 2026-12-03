@@ -64,6 +64,8 @@ cadena de texto del PDF, CURP incluida). La API las deja en WARNING aunque el lo
 DEBUG."""
 ROOT = Path(__file__).resolve().parents[3]
 MAGIA_PDF = b"%PDF-"
+MODELO_C1 = "qwen.qwen3-vl-235b-a22b"
+"""Modelo de ``bedrock_vlm`` sin ``:<modelo>``: el elegido en val (``make eval-llm``)."""
 Pdf = Annotated[UploadFile | None, File(description="PDF, opcional.")]
 
 
@@ -96,7 +98,7 @@ def crear_extractor(nombre: str) -> ExtractorDeImagen:
     if familia == "bedrock_vlm":
         from docextract.extractors.bedrock_vlm import BedrockVlmExtractor
 
-        return BedrockVlmExtractor(modelo) if modelo else BedrockVlmExtractor()
+        return BedrockVlmExtractor(modelo or MODELO_C1)
     if familia == "donut":
         from docextract.extractors.donut import DonutExtractor
 
@@ -164,6 +166,7 @@ def crear_app(
             413: {"model": ErrorResponse},
             415: {"model": ErrorResponse},
             422: {"model": ErrorResponse},
+            503: {"model": ErrorResponse},
         },
     )
 
@@ -207,6 +210,18 @@ def crear_app(
                 leidos[doc] = futuro.result()
             except InvalidPdfError:
                 raise _error(422, "PDF_ILEGIBLE", "No se pudo leer el PDF.", doc.value) from None
+            except Exception as error:
+                # Bedrock sin permisos, con throttling tras los reintentos o caído; Donut sin
+                # GPU. Solo el tipo de la excepción: su mensaje podría traer contenido.
+                log.error(
+                    "extractor %s fallo en %s: %s", imagen.name, doc.value, type(error).__name__
+                )
+                raise _error(
+                    503,
+                    "EXTRACTOR_NO_DISPONIBLE",
+                    "El extractor de imagen no respondió; intenta de nuevo más tarde.",
+                    doc.value,
+                ) from None
 
         form = fusionar(
             [d.result for d in leidos.values()],
