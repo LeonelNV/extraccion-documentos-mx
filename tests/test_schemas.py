@@ -254,7 +254,7 @@ def test_esquema_de_respuesta_tiene_el_contrato() -> None:
     schema = ExtractResponse.model_json_schema(mode="serialization")
     properties = schema["properties"]
 
-    assert tuple(properties) == (*CONTRACT_FIELDS, "warnings")
+    assert tuple(properties) == (*CONTRACT_FIELDS, "warnings", "documentos")
     for name in CONTRACT_FIELDS:
         ref = properties[name]["$ref"].removeprefix("#/$defs/")
         field_schema = schema["$defs"][ref]
@@ -263,4 +263,10 @@ def test_esquema_de_respuesta_tiene_el_contrato() -> None:
 
 
 def test_health_response() -> None:
-    assert HealthResponse(version="0.1.0").model_dump() == {"status": "ok", "version": "0.1.0"}
+    health = HealthResponse(version="0.1.0", extractor_imagen="ocr_reglas", sepomex=True)
+    assert health.model_dump() == {
+        "status": "ok",
+        "version": "0.1.0",
+        "extractor_imagen": "ocr_reglas",
+        "sepomex": True,
+    }
