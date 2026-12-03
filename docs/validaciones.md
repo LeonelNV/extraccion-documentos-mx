@@ -26,6 +26,8 @@ Qué se valida, de dónde salen las reglas y qué partes **no** se pudieron veri
 
 Los umbrales (similitud de nombres 0.90, de colonia y municipio 0.85, antigüedad 3 meses) están en `ValidationConfig` y son **provisionales**: se calibran en la fase 5 con los datos de evaluación.
 
+La fusión (`src/docextract/fuse.py`, fase 8) usa estos validadores sobre el formulario combinado y agrega sus propias advertencias: `DOCUMENTO_FALTANTE`, `DOMICILIO_NO_COINCIDE` (el domicilio de la CSF o la INE difiere del comprobante en al menos dos de CP, número exterior y calle) y `VALOR_NO_COINCIDE` (dos documentos difieren en un campo y ninguno tiene mayoría). Entre dos PDFs con capa de texto los nombres se comparan exactos, porque ahí no hay error de lectura. El umbral de revisión (confianza < 0.90) se eligió en val. Qué debe hacer la FEA con cada advertencia está en [integracion-fea.md](integracion-fea.md).
+
 `build_curp` y `build_rfc` construyen claves a partir de nombre y fecha. Los usa el generador de datos sintéticos (fase 3), y las pruebas los usan para no depender de claves de personas reales.
 
 ## Fuentes
