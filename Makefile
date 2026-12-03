@@ -3,7 +3,7 @@
 # las muestra `make help`.
 
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test check-data ci sepomex verificar-claves tessdata synth synth-samples eval eval-llm precios-bedrock train-clasificador donut-datos donut-humo donut-descargar eval-private esqueleto api
+.PHONY: help install lint format test check-data ci sepomex verificar-claves tessdata synth synth-samples eval eval-llm precios-bedrock train-clasificador donut-datos donut-humo donut-descargar eval-private esqueleto api docker docker-run
 
 # C2 (Donut) entra en las comparaciones si ya descargaste los pesos: entonces se usa el grupo
 # de dependencias con PyTorch. Sin pesos, no se instala nada extra.
@@ -47,9 +47,10 @@ synth: ## Genera el dataset sintético en data/synthetic/ (requiere make sepomex
 synth-samples: ## Regenera las muestras versionadas de data/synthetic/samples/
 	uv run python -m synth --samples
 
-eval: ## Evalúa texto y A, y compara A, B, C1 y C2 en test (gratis: B y C1 salen de la caché)
+eval: ## Evalúa texto y A, compara A, B, C1 y C2, y el formulario fusionado en test (gratis: B y C1 de la caché)
 	uv run python eval/evaluate.py --split test
 	uv run $(DONUT) python eval/evaluate_llm.py --split test --solo-cache
+	uv run $(DONUT) python eval/evaluate_fusion.py --split test
 
 eval-llm: ## Compara A, B, C1 y C2 en test llamando a Bedrock (cuesta; tope acumulado de 10 USD)
 	uv run $(DONUT) python eval/evaluate_llm.py --split test
@@ -75,6 +76,11 @@ eval-private: ## Evalúa con tus documentos reales de data/real/ (solo imprime c
 esqueleto: ## Estructura de tus documentos de data/real/ con los datos enmascarados
 	uv run python eval/esqueleto.py
 
-api: ## Levanta la API de FastAPI (fase 8)
-	@echo Pendiente: se implementa en la fase 8.
-	@exit 1
+api: ## Levanta la API en http://127.0.0.1:8000 (documentación en /docs)
+	uv run uvicorn docextract.api.main:app --host 127.0.0.1 --port 8000
+
+docker: ## Construye la imagen de la API (requiere make tessdata y make sepomex)
+	docker build -t docextract-api .
+
+docker-run: ## Corre la imagen de la API en http://127.0.0.1:8000
+	docker run --rm -p 127.0.0.1:8000:8000 docextract-api
