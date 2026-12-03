@@ -47,6 +47,7 @@ __all__ = [
     "Presupuesto",
     "PresupuestoAgotadoError",
     "Respuesta",
+    "SinCacheError",
     "modelo",
     "precios",
 ]
@@ -205,6 +206,10 @@ def estimar_tokens_entrada(content: list[dict[str, Any]], system: str, schema: d
     return caracteres // 3 + 5000 * imagenes + 200
 
 
+class SinCacheError(LookupError):
+    """En modo ``solo_cache``, la respuesta no está guardada (y no se llama a AWS)."""
+
+
 class BedrockClient:
     def __init__(
         self,
@@ -212,11 +217,14 @@ class BedrockClient:
         client: Any = None,
         presupuesto: Presupuesto | None = None,
         cache: LlmCache | None = None,
+        solo_cache: bool = False,
     ) -> None:
         self._client = client
         self._lock = threading.Lock()
         self.presupuesto = presupuesto
         self.cache = cache
+        self.solo_cache = solo_cache
+        """Solo responde de la caché: nunca llama a AWS (``make eval``, sin costo)."""
 
     @property
     def client(self) -> Any:
@@ -256,6 +264,8 @@ class BedrockClient:
         key = request_key(request)
         if self.cache is not None and (guardada := self.cache.get(key)) is not None:
             return guardada
+        if self.solo_cache:
+            raise SinCacheError(f"{model.id}: la petición no está en la caché")
 
         response = None
         for intento in range(1 + REINTENTOS_ERROR_DEL_MODELO):

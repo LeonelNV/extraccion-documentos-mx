@@ -1,4 +1,4 @@
-"""Comparación de extractores de imagen (A, B, C1...) sobre los mismos documentos.
+"""Comparación de extractores de imagen (A, B, C1, C2) sobre los mismos documentos.
 
 Solo escaneos y fotos: los digitales van por la capa de texto y no pasan por estos
 extractores. Por extractor se reporta:
@@ -31,6 +31,8 @@ def etiqueta(extractor: str) -> str:
         return f"B: OCR + {nombre}"
     if familia == "bedrock_vlm":
         return f"C1: {nombre} (imagen)"
+    if familia == "donut":
+        return "C2: Donut (local)"
     return extractor
 
 
@@ -97,8 +99,9 @@ def to_markdown(summary: dict, *, title: str, nota: str = "") -> str:
     lines = [
         f"# {title}",
         "",
-        "Generado por `eval/evaluate_llm.py`. No editar a mano. Solo escaneos y fotos (los "
-        "digitales van por la capa de texto). Todos los extractores leen los mismos documentos.",
+        "Generado por `eval/evaluate_llm.py` (`make eval`). No editar a mano. Solo escaneos y "
+        "fotos (los digitales van por la capa de texto). Todos los extractores leen los mismos "
+        "documentos.",
         "",
         f"Costo: tokens que reporta Bedrock x precios de {info['fuente']} ({info['region']}, "
         f"consultados el {info['fecha']}).",

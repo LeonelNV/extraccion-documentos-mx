@@ -6,7 +6,7 @@ Extracción automática de datos de documentos oficiales mexicanos (CURP, INE, C
 
 ## Estado
 
-En desarrollo, en la **fase 6 de 9**. Ya están:
+En desarrollo, en la **fase 7 de 9**. Ya están:
 
 - el esqueleto del repo, las herramientas, la CI y los esquemas de salida (fase 1);
 - los validadores y la normalización (fase 2): CURP y RFC con dígito verificador, nombres entre documentos, domicilio contra el catálogo de SEPOMEX y antigüedad del comprobante. Las reglas, sus fuentes y lo que no se pudo verificar están en [docs/validaciones.md](docs/validaciones.md);
@@ -20,6 +20,7 @@ En desarrollo, en la **fase 6 de 9**. Ya están:
   - **B, OCR + LLM:** el texto del OCR va a un LLM (Amazon Nova);
   - **C1, visión:** un modelo multimodal lee la imagen (Amazon Nova o Qwen3-VL);
   - en los dos, la respuesta tiene esquema fijo, se valida con pydantic y pasa por los mismos validadores que las reglas. Hay un tope de gasto y solo se envían datos sintéticos.
+- el extractor C2 (fase 7): **Donut con fine-tuning**, entrenado en una GPU T4 de Kaggle con un notebook comentado celda por celda ([training/README.md](training/README.md)) y con inferencia en local, en una GTX 1660 SUPER. `make eval` lo compara con A, B y C1 sin llamar a AWS.
 
 ![Documentos sintéticos de muestra](docs/img/muestras-sinteticas.jpg)
 
@@ -50,7 +51,7 @@ Latencia p50: de 32 a 364 ms por la capa de texto; de 2.4 a 6.8 s por OCR. Costo
 
 El router (texto vs. imagen) acierta en los 300.
 
-**Extractores de imagen comparados** (`make eval-llm`, los mismos 169 escaneos y fotos de test; detalle en [reports/comparacion.md](reports/comparacion.md)). Los modelos se eligieron en val ([reports/comparacion_val.md](reports/comparacion_val.md)):
+**Extractores de imagen comparados** (`make eval`, los mismos 169 escaneos y fotos de test; detalle en [reports/comparacion.md](reports/comparacion.md)). Los modelos de Bedrock se eligieron en val ([reports/comparacion_val.md](reports/comparacion_val.md)); de Donut, en val se eligieron la época y float32:
 
 | Extractor | Documentos 100% correctos | Campos correctos | Latencia p50 | Costo por documento |
 |---|---:|---:|---:|---:|
@@ -58,19 +59,20 @@ El router (texto vs. imagen) acierta en los 300.
 | B: OCR + Nova Micro | 27.8% | 70.7% | 3.4 s | $0.00006 |
 | B: OCR + Nova Lite | 37.3% | 73.7% | 3.7 s | $0.00011 |
 | **B: OCR + Nova Pro** (elegido en val) | 50.3% | 77.7% | 4.0 s | $0.00143 |
-| C1: Nova Lite (imagen) | 12.4% | 58.3% | 1.3 s | $0.00019 |
-| C1: Nova Pro (imagen) | 13.6% | 59.3% | 1.9 s | $0.00254 |
-| **C1: Qwen3-VL 235B (imagen)** (elegido en val) | **75.1%** | **95.9%** | 2.6 s | $0.00179 |
+| C1: Nova Lite (imagen) | 12.4% | 58.3% | 1.5 s | $0.00019 |
+| C1: Nova Pro (imagen) | 13.6% | 59.3% | 2.0 s | $0.00254 |
+| **C1: Qwen3-VL 235B (imagen)** (elegido en val) | **75.1%** | **95.9%** | 2.7 s | $0.00179 |
+| C2: Donut, local (GTX 1660 SUPER) | 30.2% | 74.7% | **1.0 s** | $0 |
 
 Por tipo y modalidad, documentos 100% correctos:
 
-| Documento | A | B: Nova Pro | C1: Qwen3-VL |
-|---|---:|---:|---:|
-| CURP escaneo (22) / foto (5) | 86.4% / 60.0% | 86.4% / 60.0% | 100.0% / 100.0% |
-| CSF escaneo (18) / foto (4) | 77.8% / 25.0% | 77.8% / 25.0% | 77.8% / 50.0% |
-| INE escaneo (27) / foto (45) | 81.5% / 26.7% | 66.7% / 28.9% | 74.1% / 60.0% |
-| Comprobante escaneo (15) / foto (33) | 60.0% / 33.3% | 60.0% / 24.2% | 93.3% / 69.7% |
-| Comprobante de diseño no visto (20) | 30.0% | 35.0% | 90.0% |
+| Documento | A | B: Nova Pro | C1: Qwen3-VL | C2: Donut |
+|---|---:|---:|---:|---:|
+| CURP escaneo (22) / foto (5) | 86.4% / 60.0% | 86.4% / 60.0% | 100.0% / 100.0% | 86.4% / 40.0% |
+| CSF escaneo (18) / foto (4) | 77.8% / 25.0% | 77.8% / 25.0% | 77.8% / 50.0% | 66.7% / 0.0% |
+| INE escaneo (27) / foto (45) | 81.5% / 26.7% | 66.7% / 28.9% | 74.1% / 60.0% | 25.9% / 0.0% |
+| Comprobante escaneo (15) / foto (33) | 60.0% / 33.3% | 60.0% / 24.2% | 93.3% / 69.7% | 46.7% / 12.1% |
+| Comprobante de diseño no visto (20) | 30.0% | 35.0% | 90.0% | 0.0% |
 
 Cómo leer estos números:
 
@@ -82,6 +84,9 @@ Cómo leer estos números:
 - **C1 con Qwen3-VL es el mejor extractor de imagen**, sobre todo en fotos y en el diseño de comprobante no visto, donde las reglas no generalizan. Cuesta menos de 2 décimas de centavo de dólar por documento (unos $1.79 por cada 1,000) y responde en menos de 3 s.
 - **B con un LLM no supera a las reglas** con el mismo OCR: si el OCR leyó mal, el LLM no lo arregla, y a veces agrega errores, como confundir los renglones del domicilio. Nova Pro llega al nivel de A en la CURP y la CSF.
 - **C1 con Nova no sirve para estos documentos:** desalinea los renglones del domicilio, deja fechas incompletas y lee mal la CURP.
+- **C2 con Donut no alcanza a C1 ni a A en documentos completos**, aunque en campos correctos ya supera a A (74.7% contra 72.1%), es el más rápido (1.0 s en una GPU de escritorio) y no cuesta por documento. Lee bien lo que es grande y fijo: el nombre de la CSF (100%), el sexo de la INE (98.6%) y el número interior. Falla en el texto chico: en la INE confunde dígitos de la CURP (30.6% de CURPs exactas), la fecha y el código postal, y en fotos de INE no deja ningún documento completo. Con el diseño de comprobante no visto inventa texto (0% de documentos, 41.9% de campos): entrenado solo con 3 diseños, aprendió dónde están los campos en esos diseños, no a leer cualquier recibo.
+- **De val a test C2 baja** de 40.4% a 30.2% de documentos completos. La mayor parte es el diseño no visto, que solo está en test; sin él queda en 34.2%. El último cambio al lector de secuencias se hizo al revisar errores de test con el primer modelo: un campo mal cerrado se tragaba los tokens de otros. Es una corrección del formato, no un ajuste; en val no cambió nada y en test subió los campos correctos de 69.9% a 71.0%.
+- **Donut se entrenó dos veces.** En la primera corrida (12 épocas) la mejor época fue la última; en la segunda (36 épocas, 7.3 h en una T4) la mejor en val fue la 28 y desde la 21 se estanca alrededor de 79% de campos (curva en [training/README.md](training/README.md)). Se eligió el modelo nuevo en val (40.4% contra 34.3% de documentos) antes de evaluarlo en test, donde sube de 24.9% a 30.2%. La curva plana indica que más épocas ya no ayudan; lo que probablemente limita (no se probó) es el tamaño de entrada (1280×960, poco para el texto chico de la INE) y que solo vio 3 diseños de comprobante.
 - **El costo se midió**, no se estimó: tokens que reporta Bedrock por los precios de la Price List API de AWS (us-east-1, noviembre de 2026). Comparar los 6 modelos en val y test, con el piloto y una corrección del prompt, costó $2.96 USD según los tokens reportados.
 - **Solo modelos que corren en us-east-1**, por restricciones de la cuenta de AWS usada. Claude en Bedrock solo se ofrece con inferencia entre regiones, así que no entró en la comparación; el proveedor es configurable para agregarlo.
 - **En la CURP solo se miden curp, nombre y apellidos**, porque son los únicos campos que la constancia imprime. Sexo, fecha y entidad de nacimiento y nacionalidad se deducen de la CURP.
@@ -127,15 +132,17 @@ make install   # dependencias fijadas en uv.lock y hooks de pre-commit
 make sepomex   # catálogo de códigos postales (no se versiona; ver docs/validaciones.md)
 make tessdata  # modelos de Tesseract en español, fijados por SHA-256, en models/tessdata/
 make synth     # dataset sintético en data/synthetic/ (no se versiona)
-make eval      # evaluación en test (OCR en paralelo, con caché en data/cache/ocr/)
+make eval      # evaluación en test y comparación A, B, C1 y C2 (gratis: B y C1 de la caché)
 make train-clasificador   # entrena el clasificador y escribe reports/clasificador.md
-make eval-llm  # compara A, B y C1 con Amazon Bedrock (cuesta; tope acumulado de 10 USD)
+make eval-llm  # compara A, B, C1 y C2 llamando a Bedrock (cuesta; tope acumulado de 10 USD)
+make donut-datos          # train y val para entrenar Donut en Kaggle (ver training/README.md)
+make donut-descargar      # instala los pesos de Donut de data/donut/descarga/, verificados
 make test      # pruebas
 make lint      # ruff
 make help      # todos los objetivos
 ```
 
-`make eval-llm` necesita credenciales de AWS con acceso a Bedrock en us-east-1 (por ejemplo, `aws login`); las pruebas nunca llaman a AWS.
+`make eval-llm` necesita credenciales de AWS con acceso a Bedrock en us-east-1 (por ejemplo, `aws login`); las pruebas nunca llaman a AWS. Donut en local necesita `uv sync --group donut` (PyTorch con CUDA 12.6, ~2.5 GB); sin él, `make eval` lo omite con un aviso.
 
 Sin el catálogo de SEPOMEX las pruebas pasan igual: usan un catálogo ficticio, y las dos pruebas contra el catálogo real se omiten. `make synth` sí necesita el catálogo.
 

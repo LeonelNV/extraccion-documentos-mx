@@ -2,6 +2,16 @@
 
 ## `make eval`: dataset sintético
 
+`make eval` corre dos pasos, los dos sin costo:
+
+1. `eval/evaluate.py`: la ruta de texto y el extractor A (abajo);
+2. `eval/evaluate_llm.py --solo-cache`: la comparación A, B, C1 y C2 en escaneos y fotos (ver
+   [`make eval-llm`](#make-eval-llm-extractores-a-b-y-c1-con-amazon-bedrock-y-c2)). B y C1 salen de
+   la caché de respuestas de Bedrock y **nunca llaman a AWS**; si a un modelo le falta alguna
+   respuesta, se omite con un aviso. C2 (Donut) corre en la GPU local si descargaste los pesos
+   (`make donut-descargar`, ver [training/README.md](../training/README.md)); si no, se omite
+   con un aviso.
+
 ```bash
 make eval                                                      # split test: lo que se reporta
 uv run python eval/evaluate.py --split val --errores 10 --no-save   # desarrollo
@@ -25,7 +35,7 @@ Por cada documento del split mide:
   - latencia p50/p95 (lectura del PDF, OCR si aplica, clasificación y parser);
   - costo, que es $0 para las reglas.
 
-## `make eval-llm`: extractores A, B y C1 con Amazon Bedrock
+## `make eval-llm`: extractores A, B y C1 con Amazon Bedrock (y C2)
 
 ```bash
 make eval-llm                                                   # split test: lo que se reporta
@@ -37,7 +47,10 @@ Compara sobre los mismos escaneos y fotos:
 
 - **A** (`ocr_reglas`): OCR + reglas, sin costo;
 - **B** (`ocr_llm/<modelo>`): el texto del mismo OCR va a un LLM;
-- **C1** (`bedrock_vlm/<modelo>`): un modelo multimodal lee la imagen (JPEG en color, 1600 px).
+- **C1** (`bedrock_vlm/<modelo>`): un modelo multimodal lee la imagen (JPEG en color, 1600 px);
+- **C2** (`donut`): Donut ajustado en Kaggle con train, en local (si hay pesos en
+  `models/donut/`). Su salida pasa por la misma validación que B y C1 y se guarda en
+  `data/cache/donut/`; costo $0.
 
 B y C1 piden los mismos campos que las reglas, con la herramienta forzada (salida JSON con
 esquema), validan la respuesta con pydantic y pasan cada valor por los mismos validadores
