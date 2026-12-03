@@ -60,6 +60,7 @@ class WarningCode(StrEnum):
     # Cruce entre documentos
     NOMBRE_NO_COINCIDE = "NOMBRE_NO_COINCIDE"
     DOMICILIO_NO_COINCIDE = "DOMICILIO_NO_COINCIDE"
+    VALOR_NO_COINCIDE = "VALOR_NO_COINCIDE"  # dos documentos difieren y ninguno tiene mayoría
     # Domicilio
     CP_NO_EXISTE = "CP_NO_EXISTE"
     CP_NO_COINCIDE_CON_ESTADO = "CP_NO_COINCIDE_CON_ESTADO"
