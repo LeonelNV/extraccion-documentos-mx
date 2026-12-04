@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import logging
 import os
-import time
 from collections.abc import AsyncIterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
@@ -42,17 +41,19 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 
 from docextract import __version__
 from docextract.api.schemas import (
-    DocumentoProcesado,
     ErrorDetail,
     ErrorResponse,
     ExtractResponse,
     HealthResponse,
 )
-from docextract.config import ValidationConfig
-from docextract.fuse import fusionar
-from docextract.pipeline import DocumentoLeido, ExtractorDeImagen, leer_documento
-from docextract.router import InvalidPdfError, RouteKind
-from docextract.schemas import FORM_FIELDS, DocType
+from docextract.api.servicio import (
+    ArchivoInvalido,
+    ExtractorNoDisponible,
+    procesar,
+    validar_pdf,
+)
+from docextract.pipeline import ExtractorDeImagen
+from docextract.schemas import DocType
 from docextract.validators.sepomex import SepomexCatalog, SepomexNotAvailableError
 
 __all__ = ["Ajustes", "app", "crear_app"]
@@ -63,7 +64,6 @@ SILENCIAR = ("pdfminer", "pdfplumber", "PIL", "multipart", "python_multipart")
 cadena de texto del PDF, CURP incluida). La API las deja en WARNING aunque el log esté en
 DEBUG."""
 ROOT = Path(__file__).resolve().parents[3]
-MAGIA_PDF = b"%PDF-"
 MODELO_C1 = "qwen.qwen3-vl-235b-a22b"
 """Modelo de ``bedrock_vlm`` sin ``:<modelo>``: el elegido en val (``make eval-llm``)."""
 Pdf = Annotated[UploadFile | None, File(description="PDF, opcional.")]
@@ -126,16 +126,6 @@ def configurar_logs() -> bool:
 def _error(status: int, code: str, message: str, campo: str | None = None) -> HTTPException:
     detalle = ErrorDetail(code=code, message=message, campo=campo).model_dump()
     return HTTPException(status_code=status, detail=detalle)
-
-
-def _contar_paginas(pdf: bytes) -> int:
-    import pypdfium2
-
-    documento = pypdfium2.PdfDocument(pdf)
-    try:
-        return len(documento)
-    finally:
-        documento.close()
 
 
 def crear_app(
@@ -204,96 +194,45 @@ def crear_app(
         csf: Pdf = None,
         comprobante_domicilio: Pdf = None,
     ) -> ExtractResponse:
-        inicio = time.perf_counter()
         recibidos = {
             DocType.CURP: curp,
             DocType.INE: ine,
             DocType.CSF: csf,
             DocType.COMPROBANTE_DOMICILIO: comprobante_domicilio,
         }
-        pdfs = {
-            doc: _leer_archivo(archivo, doc.value, ajustes)
-            for doc, archivo in recibidos.items()
-            if archivo is not None
-        }
-        if not pdfs:
-            raise _error(400, "SIN_DOCUMENTOS", "Sube al menos un PDF.")
-
-        imagen: ExtractorDeImagen = estado["extractor"]  # type: ignore[assignment]
-        pool: ThreadPoolExecutor = estado["pool"]  # type: ignore[assignment]
-        futuros = {doc: pool.submit(leer_documento, pdf, doc, imagen) for doc, pdf in pdfs.items()}
-        leidos: dict[DocType, DocumentoLeido] = {}
-        for doc, futuro in futuros.items():
-            try:
-                leidos[doc] = futuro.result()
-            except InvalidPdfError:
-                raise _error(422, "PDF_ILEGIBLE", "No se pudo leer el PDF.", doc.value) from None
-            except Exception as error:
-                # Bedrock sin permisos, con throttling tras los reintentos o caído; Donut sin
-                # GPU. Solo el tipo de la excepción: su mensaje podría traer contenido.
-                log.error(
-                    "extractor %s fallo en %s: %s", imagen.name, doc.value, type(error).__name__
-                )
-                raise _error(
-                    503,
-                    "EXTRACTOR_NO_DISPONIBLE",
-                    "El extractor de imagen no respondió; intenta de nuevo más tarde.",
-                    doc.value,
-                ) from None
-
-        form = fusionar(
-            [d.result for d in leidos.values()],
-            hoy=hoy or date.today(),
-            catalog=estado["catalog"],  # type: ignore[arg-type]
-            config=ValidationConfig(review_threshold=ajustes.review_threshold),
-        )
-        documentos = tuple(
-            DocumentoProcesado(
-                doc_type=doc,
-                ruta="texto" if d.ruta is RouteKind.TEXT else "imagen",
-                extractor=d.result.extractor,
-                latency_ms=d.result.latency_ms,
+        try:
+            pdfs = {
+                doc: _leer_archivo(archivo, doc.value, ajustes)
+                for doc, archivo in recibidos.items()
+                if archivo is not None
+            }
+            if not pdfs:
+                raise _error(400, "SIN_DOCUMENTOS", "Sube al menos un PDF.")
+            return procesar(
+                pdfs,
+                imagen=estado["extractor"],  # type: ignore[arg-type]
+                hoy=hoy or date.today(),
+                catalog=estado["catalog"],  # type: ignore[arg-type]
+                review_threshold=ajustes.review_threshold,
+                pool=estado["pool"],  # type: ignore[arg-type]
             )
-            for doc, d in leidos.items()
-        )
-        # Solo metadatos: nunca valores extraídos.
-        log.info(
-            "extract docs=%s rutas=%s advertencias=%s revisar=%d ms=%.0f",
-            [d.value for d in leidos],
-            [x.ruta for x in documentos],
-            sorted({w.code.value for w in form.warnings}),
-            sum(getattr(form, c).needs_review for c in FORM_FIELDS),
-            (time.perf_counter() - inicio) * 1000,
-        )
-        campos = {nombre: getattr(form, nombre) for nombre in type(form).model_fields}
-        return ExtractResponse(**campos, documentos=documentos)
+        except ArchivoInvalido as error:
+            raise _error(error.status, error.code, error.message, error.campo) from None
+        except ExtractorNoDisponible as error:
+            raise _error(
+                503,
+                "EXTRACTOR_NO_DISPONIBLE",
+                "El extractor de imagen no respondió; intenta de nuevo más tarde.",
+                error.campo,
+            ) from None
 
     return app
 
 
 def _leer_archivo(archivo: UploadFile, campo: str, ajustes: Ajustes) -> bytes:
-    limite = int(ajustes.max_mb * 1024 * 1024)
-    datos = archivo.file.read(limite + 1)
-    if len(datos) > limite:
-        raise _error(
-            413,
-            "ARCHIVO_DEMASIADO_GRANDE",
-            f"El PDF pasa del máximo de {ajustes.max_mb:g} MB.",
-            campo,
-        )
-    if not datos.startswith(MAGIA_PDF):
-        raise _error(415, "NO_ES_PDF", "El archivo no es un PDF.", campo)
-    try:
-        paginas = _contar_paginas(datos)
-    except Exception:  # pypdfium2 lanza PdfiumError con PDFs dañados
-        raise _error(422, "PDF_ILEGIBLE", "No se pudo leer el PDF.", campo) from None
-    if paginas > ajustes.max_paginas:
-        raise _error(
-            422,
-            "DEMASIADAS_PAGINAS",
-            f"El PDF tiene más de {ajustes.max_paginas} páginas.",
-            campo,
-        )
+    """Lee a lo más el límite + 1 byte, así un archivo enorme no se carga entero."""
+    datos = archivo.file.read(int(ajustes.max_mb * 1024 * 1024) + 1)
+    validar_pdf(datos, campo, max_mb=ajustes.max_mb, max_paginas=ajustes.max_paginas)
     return datos
 
 

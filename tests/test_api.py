@@ -206,7 +206,7 @@ def test_extractor_caido_es_503_sin_detalles(caplog):
     assert r.json()["detail"]["code"] == "EXTRACTOR_NO_DISPONIBLE"
     assert r.json()["detail"]["campo"] == "ine"
     registro = "\n".join(rec.getMessage() for rec in caplog.records)
-    assert "RuntimeError" in registro
+    assert "RuntimeError en test_api.py:" in registro  # tipo y lugar, sin el mensaje
     assert "RIMG660611" not in registro + r.text
 
 
