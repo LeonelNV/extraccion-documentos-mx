@@ -74,9 +74,16 @@ def resumen() -> dict:
     return summarize(evaluate_documents(SAMPLES, documentos))
 
 
+def _documentos_en_muestras() -> int:
+    """Cuántos documentos hay en las muestras versionadas (cambia con make synth-samples)."""
+    return sum(
+        len(m.read_text(encoding="utf-8").splitlines()) for m in SAMPLES.glob("*/manifest.jsonl")
+    )
+
+
 def test_resumen_de_las_muestras(resumen: dict) -> None:
     # Sin OCR: solo se extraen los digitales (los de imagen requieren Tesseract).
-    assert resumen["documentos"] == 16
+    assert resumen["documentos"] == _documentos_en_muestras()
     assert resumen["router"]["exactitud"] == 1.0
     assert resumen["clasificador_palabras_clave"]["texto"]["exactitud"] == 1.0
     assert set(resumen["extraccion"]) == {"curp", "csf", "ine", "comprobante_domicilio"}
@@ -91,7 +98,8 @@ def test_resumen_de_las_muestras(resumen: dict) -> None:
 
 def test_markdown_y_csv(resumen: dict) -> None:
     markdown = to_markdown(resumen, title="Prueba")
-    assert "| Router (texto vs. imagen) | 16 | 100.0% |" in markdown
+    total = _documentos_en_muestras()
+    assert f"| Router (texto vs. imagen) | {total} | 100.0% |" in markdown
     assert "## curp: exactitud por campo" in markdown
     assert "| curp | digital | `texto_reglas` |" in markdown
     rows = to_csv_rows(resumen, split="train")
