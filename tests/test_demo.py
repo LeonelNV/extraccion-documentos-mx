@@ -115,6 +115,7 @@ def test_formulario_resalta_revisar_y_escapa_html():
     resp = ExtractResponse(
         nombre=FieldResult(value="<script>x</script>", confidence=0.99, warnings=(aviso,)),
         apellido_materno=FieldResult(value="", confidence=0.95, source_doc=DocType.CURP),
+        warnings=(aviso,),  # también como advertencia general
     )
     html = demo.formulario_html(resp)
     assert "<script>" not in html
@@ -127,6 +128,8 @@ def test_formulario_resalta_revisar_y_escapa_html():
     assert not any(t in html for t in ("<b>", "<i>", "<code>"))
     # Y cada celda o elemento de lista con fondo claro lleva su propio color de texto.
     assert "<td>" not in html and "<li>" not in html
+    # color:inherit no basta en <li>: heredaría el color que el tema le pone a <ul>.
+    assert f'<li style="{demo.TEXTO_ROJO}">' in html
     revisar = sum(getattr(resp, c).needs_review for c in FORM_FIELDS)
     assert html.count(demo.AMARILLO) == 4 * revisar  # 4 celdas por fila a revisar
 

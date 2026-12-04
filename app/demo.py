@@ -85,7 +85,8 @@ DOCUMENTOS = {
     DocType.COMPROBANTE_DOMICILIO: "Comprobante de domicilio",
 }
 AMARILLO = "background:#fff4ce;color:#3b2f00"
-ROJO = "background:#fde7e9;color:#5c0b12"
+TEXTO_ROJO = "color:#5c0b12"
+ROJO = f"background:#fde7e9;{TEXTO_ROJO}"
 # El tema oscuro de Gradio pinta <b>, <i> y <code> en color claro: sobre los fondos claros
 # de arriba no se leerían. Heredan el color del contenedor.
 NEGRITA = '<b style="color:inherit">'
@@ -231,7 +232,7 @@ def formulario_html(resp: ExtractResponse) -> str:
         partes.append(f'<div style="{ROJO};padding:8px 12px;border-radius:6px;margin:8px 0">')
         partes.append(f"{NEGRITA}Advertencias generales</b><ul style='margin:4px 0'>")
         partes += [
-            f'<li style="color:inherit">{CODE}{_e(w.code)}</code>: {_e(w.message)}</li>'
+            f'<li style="{TEXTO_ROJO}">{CODE}{_e(w.code)}</code>: {_e(w.message)}</li>'
             for w in resp.warnings
         ]
         partes.append("</ul></div>")
