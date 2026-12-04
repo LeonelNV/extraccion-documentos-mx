@@ -78,6 +78,12 @@ class PersonaPlan:
     comprobante: str | None = None
     modalidades: dict[DocType, Modality] | None = None
     sin_inconsistencia: bool = False
+    inconsistencia: str | None = None
+    """Fuerza una de :data:`INCONSISTENCIAS` (muestras de la demo)."""
+
+    def __post_init__(self) -> None:
+        if self.inconsistencia is not None and self.inconsistencia not in INCONSISTENCIAS:
+            raise ValueError(f"Inconsistencia desconocida: {self.inconsistencia!r}")
 
     @property
     def persona_id(self) -> str:
@@ -98,11 +104,16 @@ def samples_plan() -> list[PersonaPlan]:
         DocType.CSF: Modality.ESCANEO,
         DocType.COMPROBANTE_DOMICILIO: Modality.FOTO,
     }
+    ine_foto = {**todas(Modality.DIGITAL), DocType.INE: Modality.FOTO}
+    ine_escaneo = {**todas(Modality.DIGITAL), DocType.INE: Modality.ESCANEO}
     return [
         PersonaPlan("train", 0, "luz", todas(Modality.DIGITAL), sin_inconsistencia=True),
         PersonaPlan("train", 1, "agua", todas(Modality.FOTO), sin_inconsistencia=True),
         PersonaPlan("train", 2, "banco", todas(Modality.ESCANEO), sin_inconsistencia=True),
         PersonaPlan("test", 0, "telefono", mixtas, sin_inconsistencia=True),
+        # Para la demo: advertencias de cruce entre documentos.
+        PersonaPlan("train", 3, "luz", ine_foto, inconsistencia="domicilio_ine_distinto"),
+        PersonaPlan("train", 4, "agua", ine_escaneo, inconsistencia="errata_nombre"),
     ]
 
 
@@ -230,8 +241,12 @@ def generate_person(
     # Inconsistencia inyectada (a lo sumo una por persona)
     expected = _natural_warnings(persona)
     tags = list(persona.tags)
-    if not plan.sin_inconsistencia and rng.random() < config.tasas.inconsistencia:
+    kind: str | None = plan.inconsistencia
+    # Mismo orden de llamadas a rng que antes: el dataset no cambia.
+    sortear = kind is None and not plan.sin_inconsistencia
+    if sortear and rng.random() < config.tasas.inconsistencia:
         kind = rng.choice(INCONSISTENCIAS)
+    if kind is not None:
         tags.append(f"inconsistencia:{kind}")
         if kind == "domicilio_ine_distinto":
             otro = generate_domicilio(rng, faker, catalog, config)
