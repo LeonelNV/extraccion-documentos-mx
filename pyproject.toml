@@ -41,6 +41,9 @@ donut = [
     "torch==2.9.1",  # la última con ruedas CUDA 12.6 (driver >= 560)
     "transformers==5.24.1",  # la misma versión que instala el notebook de Kaggle
 ]
+demo = [
+    "gradio>=5",
+]
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]
