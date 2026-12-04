@@ -12,6 +12,8 @@ make demo      # http://127.0.0.1:7860 (instala Gradio con uv sync --group demo)
 
 La demo en Gradio prellena el formulario con el extractor A (OCR + reglas) en CPU, sin servicios de pago. Trae 6 personas ficticias precargadas (todo digital, todo foto, todo escaneo, una INE con otro domicilio, una errata en un apellido y un diseño de comprobante no visto) y acepta PDFs propios. Muestra el formulario como se propone para la pantalla de revisión: campos a revisar resaltados, de qué documento salió cada dato y las advertencias. **No subas documentos reales.** `make space` la empaqueta para un Space de Hugging Face (ver [app/README.md](app/README.md)).
 
+![La demo: aviso, personas ficticias y la galería de sus documentos](docs/img/demo-muestras.png)
+
 ![Documentos sintéticos de muestra](docs/img/muestras-sinteticas.jpg)
 
 ## El problema
