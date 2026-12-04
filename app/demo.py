@@ -273,9 +273,16 @@ def documentos_md(resp: ExtractResponse, modos: dict[str, str] | None = None) ->
         ruta = "capa de texto del PDF" if d.ruta == "texto" else "OCR (escaneo o foto)"
         if modos and d.doc_type.value in modos:
             ruta += f" · generado como {modos[d.doc_type.value]}"
-        tiempo = f"{d.latency_ms / 1000:.1f} s" if d.latency_ms is not None else "-"
+        tiempo = _duracion(d.latency_ms)
         filas.append(f"| {DOCUMENTOS[d.doc_type]} | {ruta} | {tiempo} |")
     return "\n".join(filas)
+
+
+def _duracion(ms: float | None) -> str:
+    """ "40 ms" o "2.3 s": con décimas de segundo, lo rápido salía como "0.0 s"."""
+    if ms is None:
+        return "-"
+    return f"{ms:.0f} ms" if ms < 1000 else f"{ms / 1000:.1f} s"
 
 
 def error_html(error: ArchivoInvalido | ExtractorNoDisponible) -> str:
@@ -365,7 +372,12 @@ def construir() -> Any:
                 label="Persona ficticia",
             )
             boton_muestra = gr.Button("Prellenar el formulario", variant="primary")
-            galeria = gr.Gallery(label="Documentos de la muestra", columns=4, height=260)
+            galeria = gr.Gallery(
+                label="Documentos de la muestra",
+                columns=4,
+                height=320,
+                object_fit="contain",  # la página completa, sin recortar
+            )
         with gr.Tab("Tus PDFs (sintéticos)"):
             gr.Markdown(
                 "Hasta 4 PDFs, de 10 MB y 5 páginas como máximo. Se leen en memoria y la "

@@ -135,3 +135,10 @@ def test_interfaz_se_construye():
     pytest.importorskip("gradio")
     interfaz = demo.construir()
     assert demo.AVISO in json.dumps(interfaz.config, ensure_ascii=False)
+
+
+@pytest.mark.parametrize(
+    ("ms", "texto"), [(None, "-"), (42.4, "42 ms"), (999, "999 ms"), (2345, "2.3 s")]
+)
+def test_duracion(ms, texto):
+    assert demo._duracion(ms) == texto
