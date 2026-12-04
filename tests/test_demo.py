@@ -125,6 +125,10 @@ def test_formulario_resalta_revisar_y_escapa_html():
     assert "no encontrado" in html  # los demás campos faltan
     # Con el tema oscuro, <b>, <i> y <code> sin color propio no se leen sobre amarillo.
     assert not any(t in html for t in ("<b>", "<i>", "<code>"))
+    # Y cada celda o elemento de lista con fondo claro lleva su propio color de texto.
+    assert "<td>" not in html and "<li>" not in html
+    revisar = sum(getattr(resp, c).needs_review for c in FORM_FIELDS)
+    assert html.count(demo.AMARILLO) == 4 * revisar  # 4 celdas por fila a revisar
 
 
 def test_nota_sepomex():

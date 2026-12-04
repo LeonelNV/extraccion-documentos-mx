@@ -230,7 +230,10 @@ def formulario_html(resp: ExtractResponse) -> str:
     if resp.warnings:
         partes.append(f'<div style="{ROJO};padding:8px 12px;border-radius:6px;margin:8px 0">')
         partes.append(f"{NEGRITA}Advertencias generales</b><ul style='margin:4px 0'>")
-        partes += [f"<li>{CODE}{_e(w.code)}</code>: {_e(w.message)}</li>" for w in resp.warnings]
+        partes += [
+            f'<li style="color:inherit">{CODE}{_e(w.code)}</code>: {_e(w.message)}</li>'
+            for w in resp.warnings
+        ]
         partes.append("</ul></div>")
 
     partes.append(
@@ -244,7 +247,10 @@ def formulario_html(resp: ExtractResponse) -> str:
     )
     for campo in FORM_FIELDS:
         f = getattr(resp, campo)
-        estilo = AMARILLO if f.needs_review else ""
+        # El color va en cada celda: el tema oscuro de Gradio les pone el suyo a <td>.
+        celda = "padding:6px;border-bottom:1px solid #8884" + (
+            f";{AMARILLO}" if f.needs_review else ""
+        )
         if f.value is None:
             valor = f"{CURSIVA}no encontrado</i>"
         elif f.value == "":
@@ -255,11 +261,11 @@ def formulario_html(resp: ExtractResponse) -> str:
         avisos = "<br>".join(f"{CODE}{_e(w.code)}</code> {_e(w.message)}" for w in f.warnings)
         marca = "⚠ " if f.needs_review else "✓ "
         partes.append(
-            f'<tr style="{estilo}">'
-            f'<td style="padding:6px;border-bottom:1px solid #8884">{marca}{CAMPOS[campo]}</td>'
-            f'<td style="padding:6px;border-bottom:1px solid #8884">{valor}</td>'
-            f'<td style="padding:6px;border-bottom:1px solid #8884">{fuente}</td>'
-            f'<td style="padding:6px;border-bottom:1px solid #8884;font-size:0.9em">{avisos}</td>'
+            "<tr>"
+            f'<td style="{celda}">{marca}{CAMPOS[campo]}</td>'
+            f'<td style="{celda}">{valor}</td>'
+            f'<td style="{celda}">{fuente}</td>'
+            f'<td style="{celda};font-size:0.9em">{avisos}</td>'
             "</tr>"
         )
     partes.append("</tbody></table>")

@@ -104,6 +104,14 @@ NOMBRE_DOC = {
     COMPROBANTE: "el comprobante de domicilio",
 }
 NACIONALIDAD_POR_OMISION = "MX"
+
+
+def _de(doc: DocType) -> str:
+    """ "de la INE", "del comprobante de domicilio": la contracción que pide el español."""
+    nombre = NOMBRE_DOC[doc]
+    return f"del {nombre[3:]}" if nombre.startswith("el ") else f"de {nombre}"
+
+
 CONFIANZA_SIN_DOCUMENTO = 0.5
 """Nacionalidad MX sin un documento que la respalde (o con CURP de nacido en el
 extranjero): queda bajo el umbral, para revisión."""
@@ -461,9 +469,8 @@ def _domicilio(
             globales.append(
                 make_warning(
                     WarningCode.DOMICILIO_NO_COINCIDE,
-                    f"El domicilio de {NOMBRE_DOC[doc]} no coincide con el de "
-                    f"{NOMBRE_DOC[principal]}; el formulario usa el de "
-                    f"{NOMBRE_DOC[principal]}.",
+                    f"El domicilio {_de(doc)} no coincide con el {_de(principal)}; "
+                    f"el formulario usa el {_de(principal)}.",
                     fields=DOMICILIO,
                     docs=(doc, principal),
                 )
