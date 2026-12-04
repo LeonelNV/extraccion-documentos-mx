@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from docextract.api.main import Ajustes, crear_app, crear_extractor
+from docextract.api.main import Ajustes, configurar_logs, crear_app, crear_extractor
 from docextract.evaluation import field_matches
 from docextract.schemas import FORM_FIELDS, DocType, ExtractedField, ExtractionResult
 
@@ -208,3 +208,16 @@ def test_extractor_caido_es_503_sin_detalles(caplog):
     registro = "\n".join(rec.getMessage() for rec in caplog.records)
     assert "RuntimeError" in registro
     assert "RIMG660611" not in registro + r.text
+
+
+def test_configurar_logs_solo_sin_configuracion_previa(monkeypatch):
+    """Con uvicorn la raíz no tiene handlers: la línea por petición debe salir igual."""
+    propio = logging.getLogger("docextract")
+    monkeypatch.setattr(propio, "handlers", [])
+    monkeypatch.setattr(propio, "level", logging.NOTSET)
+    monkeypatch.setattr(logging.getLogger(), "handlers", [logging.NullHandler()])
+    assert not configurar_logs()  # ya hay configuración: no se toca
+    monkeypatch.setattr(logging.getLogger(), "handlers", [])
+    assert configurar_logs()
+    assert len(propio.handlers) == 1
+    assert propio.level == logging.INFO

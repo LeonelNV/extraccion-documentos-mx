@@ -37,7 +37,7 @@ RUN uv sync --locked --no-default-groups
 COPY models/tessdata ./models/tessdata
 COPY data/sepomex ./data/sepomex
 
-RUN useradd --system --uid 10001 --no-create-home docextract
+RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin docextract
 USER docextract
 
 EXPOSE 8000

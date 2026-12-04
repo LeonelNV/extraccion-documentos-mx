@@ -106,6 +106,23 @@ def crear_extractor(nombre: str) -> ExtractorDeImagen:
     raise ValueError(f"DOCEXTRACT_EXTRACTOR desconocido: {nombre!r}")
 
 
+def configurar_logs() -> bool:
+    """Manda los logs de ``docextract`` a stderr si nadie configuró el logging.
+
+    uvicorn solo configura sus propios loggers: sin esto, la línea de metadatos de cada
+    petición se pierde. Si la raíz ya tiene handlers (pytest, gunicorn, otra configuración),
+    no toca nada. Devuelve si configuró.
+    """
+    propio = logging.getLogger("docextract")
+    if logging.getLogger().handlers or propio.handlers:
+        return False
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s %(message)s"))
+    propio.addHandler(handler)
+    propio.setLevel(logging.INFO)
+    return True
+
+
 def _error(status: int, code: str, message: str, campo: str | None = None) -> HTTPException:
     detalle = ErrorDetail(code=code, message=message, campo=campo).model_dump()
     return HTTPException(status_code=status, detail=detalle)
@@ -141,6 +158,7 @@ def crear_app(
 
     @asynccontextmanager
     async def ciclo(_: FastAPI) -> AsyncIterator[None]:
+        configurar_logs()
         estado["extractor"] = extractor or crear_extractor(ajustes.extractor)
         estado["catalog"] = catalog
         if catalog is None and cargar_sepomex:
