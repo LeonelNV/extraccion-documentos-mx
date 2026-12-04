@@ -109,8 +109,23 @@ def compare_names(
     return [
         make_warning(
             WarningCode.NOMBRE_NO_COINCIDE,
-            "El nombre no coincide entre documentos en: " + ", ".join(differing) + ".",
+            f"Los documentos no coinciden en {_lista(differing)}.",
             fields=differing,
             docs=docs,
         )
     ]
+
+
+_ETIQUETAS = {
+    "nombre": "el nombre",
+    "apellido_paterno": "el apellido paterno",
+    "apellido_materno": "el apellido materno",
+}
+
+
+def _lista(campos: list[str]) -> str:
+    """ "el nombre y el apellido materno": legible para la persona, sin nombres internos."""
+    etiquetas = [_ETIQUETAS.get(c, c) for c in campos]
+    if len(etiquetas) == 1:
+        return etiquetas[0]
+    return ", ".join(etiquetas[:-1]) + " y " + etiquetas[-1]

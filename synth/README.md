@@ -7,11 +7,13 @@ Genera personas ficticias, cada una con sus 4 documentos coherentes entre sí: C
 ```bash
 make sepomex         # una vez: el generador toma los domicilios del catálogo de SEPOMEX
 make synth           # dataset completo en data/synthetic/ (no se versiona)
-make synth-samples   # 4 personas de muestra en data/synthetic/samples/ (sí se versionan)
+make synth-samples   # 6 personas de muestra en data/synthetic/samples/ (sí se versionan; 2 con inconsistencias, para la demo)
 
 uv run python -m synth --train 20 --val 5 --test 5 --out /tmp/prueba   # dataset chico
 uv run python -m synth --resume      # continúa una generación interrumpida
 ```
+
+**Reproducibilidad.** Con la misma semilla, la misma configuración y **la misma versión del catálogo de SEPOMEX**, el dataset sale idéntico: se comprobó regenerando 5 personas de test, cuyos 35 archivos salieron iguales byte por byte. Correos de México actualiza el catálogo seguido y su licencia no permite redistribuirlo, así que una descarga nueva da otro dataset (domicilios distintos, y con ellos otras decisiones aleatorias). `dataset.json` guarda el SHA-256 del catálogo usado y `make synth` avisa si no es el de los resultados del README (descarga del 2026-11-27).
 
 Por defecto usa la mitad de los núcleos (`--workers N` para cambiarlo).
 

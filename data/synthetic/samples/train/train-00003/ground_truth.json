@@ -1,0 +1,148 @@
+{
+  "persona_id": "train-00003",
+  "split": "train",
+  "form": {
+    "curp": "GITR970804HTCLPM02",
+    "rfc": "GITR970804R36",
+    "nombre": "JOSE RAMON",
+    "apellido_paterno": "GIL",
+    "apellido_materno": "TAPIA",
+    "fecha_nacimiento": "1997-08-04",
+    "nacionalidad": "MX",
+    "calle": "CALLE NORTE SOTELO",
+    "numero_exterior": "589",
+    "numero_interior": "",
+    "colonia": "HERIBERTO JARA (LA HACIENDITA)",
+    "ciudad": "AHUACATLAN",
+    "estado": "NAYARIT",
+    "codigo_postal": "63905"
+  },
+  "documents": [
+    {
+      "persona_id": "train-00003",
+      "doc_type": "curp",
+      "template": "curp_constancia",
+      "template_seen_in_train": true,
+      "modality": "digital",
+      "pdf": "train/train-00003/curp.pdf",
+      "image": null,
+      "fields": {
+        "curp": "GITR970804HTCLPM02",
+        "nombre": "JOSE RAMON",
+        "apellido_paterno": "GIL",
+        "apellido_materno": "TAPIA",
+        "entidad_registro": "TABASCO"
+      },
+      "augmentation": {}
+    },
+    {
+      "persona_id": "train-00003",
+      "doc_type": "ine",
+      "template": "ine_credencial",
+      "template_seen_in_train": true,
+      "modality": "foto",
+      "pdf": "train/train-00003/ine.pdf",
+      "image": "train/train-00003/ine.jpg",
+      "fields": {
+        "nombre": "JOSE RAMON",
+        "apellido_paterno": "GIL",
+        "apellido_materno": "TAPIA",
+        "fecha_nacimiento": "04/08/1997",
+        "sexo": "H",
+        "curp": "GITR970804HTCLPM02",
+        "calle": "C CIRCUNVALACION TUNEZ",
+        "numero_exterior": "1290",
+        "numero_interior": "",
+        "colonia": "TEPEHUAJE",
+        "codigo_postal": "71573",
+        "ciudad": "COATECAS ALTAS",
+        "estado": "OAX.",
+        "clave_elector": "GITAJO97080427H854"
+      },
+      "augmentation": {
+        "rotation": 9.553559168249869,
+        "perspective": 0.05004683343407748,
+        "fill": 0.7606031333087094,
+        "light_min": 0.9473457883605587,
+        "shadow": 1.0,
+        "shadow_strength": 0.335297264753582,
+        "blur": 0.43736772257301715,
+        "motion_blur": 0.0,
+        "noise": 5.957901311928555,
+        "jpeg_quality": 78.0
+      }
+    },
+    {
+      "persona_id": "train-00003",
+      "doc_type": "csf",
+      "template": "csf_constancia",
+      "template_seen_in_train": true,
+      "modality": "digital",
+      "pdf": "train/train-00003/csf.pdf",
+      "image": null,
+      "fields": {
+        "rfc": "GITR970804R36",
+        "curp": "GITR970804HTCLPM02",
+        "nombre": "JOSE RAMON",
+        "apellido_paterno": "GIL",
+        "apellido_materno": "TAPIA",
+        "codigo_postal": "63905",
+        "tipo_vialidad": "CALLE",
+        "nombre_vialidad": "NORTE SOTELO",
+        "numero_exterior": "589",
+        "numero_interior": "",
+        "colonia": "HERIBERTO JARA (LA HACIENDITA)",
+        "ciudad": "AHUACATLAN",
+        "municipio": "AHUACATLAN",
+        "estado": "NAYARIT",
+        "calle": "CALLE NORTE SOTELO"
+      },
+      "augmentation": {}
+    },
+    {
+      "persona_id": "train-00003",
+      "doc_type": "comprobante_domicilio",
+      "template": "comprobante_luz",
+      "template_seen_in_train": true,
+      "modality": "digital",
+      "pdf": "train/train-00003/comprobante.pdf",
+      "image": null,
+      "fields": {
+        "titular": "JOSE RAMON GIL TAPIA",
+        "calle": "CALLE NORTE SOTELO",
+        "numero_exterior": "589",
+        "numero_interior": "",
+        "colonia": "HERIBERTO JARA (LA HACIENDITA)",
+        "codigo_postal": "63905",
+        "ciudad": "AHUACATLAN",
+        "estado": "NAYARIT",
+        "fecha_emision": "20 SEP 2026"
+      },
+      "augmentation": {}
+    }
+  ],
+  "expected_warnings": [
+    {
+      "code": "DOMICILIO_NO_COINCIDE",
+      "kind": "domicilio_ine_distinto",
+      "docs": [
+        "ine",
+        "comprobante_domicilio"
+      ],
+      "fields": [
+        "calle",
+        "numero_exterior",
+        "numero_interior",
+        "colonia",
+        "ciudad",
+        "estado",
+        "codigo_postal"
+      ]
+    }
+  ],
+  "tags": [
+    "inconsistencia:domicilio_ine_distinto",
+    "jose_maria",
+    "nombre_compuesto"
+  ]
+}

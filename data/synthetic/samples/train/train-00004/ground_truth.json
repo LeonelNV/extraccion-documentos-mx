@@ -1,0 +1,140 @@
+{
+  "persona_id": "train-00004",
+  "split": "train",
+  "form": {
+    "curp": "GALA960416HNTLYL17",
+    "rfc": "GALA960416PC3",
+    "nombre": "JOSE ALBERTO",
+    "apellido_paterno": "GALLARDO",
+    "apellido_materno": "LOYA",
+    "fecha_nacimiento": "1996-04-16",
+    "nacionalidad": "MX",
+    "calle": "DIAGONAL ESLOVENIA",
+    "numero_exterior": "2870",
+    "numero_interior": "",
+    "colonia": "LOS AZOGUEZ",
+    "ciudad": "SAN JOAQUIN",
+    "estado": "QUERETARO",
+    "codigo_postal": "76553"
+  },
+  "documents": [
+    {
+      "persona_id": "train-00004",
+      "doc_type": "curp",
+      "template": "curp_constancia",
+      "template_seen_in_train": true,
+      "modality": "digital",
+      "pdf": "train/train-00004/curp.pdf",
+      "image": null,
+      "fields": {
+        "curp": "GALA960416HNTLYL17",
+        "nombre": "JOSE ALBERTO",
+        "apellido_paterno": "GALLARDO",
+        "apellido_materno": "LOYA",
+        "entidad_registro": "NAYARIT"
+      },
+      "augmentation": {}
+    },
+    {
+      "persona_id": "train-00004",
+      "doc_type": "ine",
+      "template": "ine_credencial",
+      "template_seen_in_train": true,
+      "modality": "escaneo",
+      "pdf": "train/train-00004/ine.pdf",
+      "image": "train/train-00004/ine.jpg",
+      "fields": {
+        "nombre": "JOSE ALBERTO",
+        "apellido_paterno": "GALLARDO",
+        "apellido_materno": "LOYA",
+        "fecha_nacimiento": "16/04/1996",
+        "sexo": "H",
+        "curp": "GALA960416HNTLYL17",
+        "calle": "DIAGONAL ESLOVENIA",
+        "numero_exterior": "2870",
+        "numero_interior": "",
+        "colonia": "LOS AZOGUEZ",
+        "codigo_postal": "76553",
+        "ciudad": "SAN JOAQUIN",
+        "estado": "QUERETARO DE ARTEAGA.",
+        "clave_elector": "GALOJO96041618H054"
+      },
+      "augmentation": {
+        "rotation": 0.882953837901103,
+        "grayscale": 0.0,
+        "brightness": 0.9602607618139095,
+        "contrast": 1.147683449688311,
+        "blur": 0.431594379248536,
+        "noise": 4.187494214056898,
+        "scale": 0.803633278013878,
+        "jpeg_quality": 76.0
+      }
+    },
+    {
+      "persona_id": "train-00004",
+      "doc_type": "csf",
+      "template": "csf_constancia",
+      "template_seen_in_train": true,
+      "modality": "digital",
+      "pdf": "train/train-00004/csf.pdf",
+      "image": null,
+      "fields": {
+        "rfc": "GALA960416PC3",
+        "curp": "GALA960416HNTLYL17",
+        "nombre": "JOSE ALBERTO",
+        "apellido_paterno": "GALLAROO",
+        "apellido_materno": "LOYA",
+        "codigo_postal": "76553",
+        "tipo_vialidad": "DIAGONAL",
+        "nombre_vialidad": "ESLOVENIA",
+        "numero_exterior": "2870",
+        "numero_interior": "",
+        "colonia": "LOS AZOGUEZ",
+        "ciudad": "SAN JOAQUIN",
+        "municipio": "SAN JOAQUIN",
+        "estado": "QUERETARO",
+        "calle": "DIAGONAL ESLOVENIA"
+      },
+      "augmentation": {}
+    },
+    {
+      "persona_id": "train-00004",
+      "doc_type": "comprobante_domicilio",
+      "template": "comprobante_agua",
+      "template_seen_in_train": true,
+      "modality": "digital",
+      "pdf": "train/train-00004/comprobante.pdf",
+      "image": null,
+      "fields": {
+        "titular": "José Alberto Gallardo Loya",
+        "calle": "Diagonal Eslovenia",
+        "numero_exterior": "2870",
+        "numero_interior": "",
+        "colonia": "Los Azóguez",
+        "codigo_postal": "76553",
+        "ciudad": "San Joaquín",
+        "estado": "Querétaro",
+        "fecha_emision": "29 de octubre de 2026"
+      },
+      "augmentation": {}
+    }
+  ],
+  "expected_warnings": [
+    {
+      "code": "NOMBRE_NO_COINCIDE",
+      "kind": "errata_nombre",
+      "docs": [
+        "curp",
+        "csf"
+      ],
+      "fields": [
+        "apellido_paterno"
+      ]
+    }
+  ],
+  "tags": [
+    "inconsistencia:errata_nombre",
+    "jose_maria",
+    "nombre_compuesto"
+  ]
+}

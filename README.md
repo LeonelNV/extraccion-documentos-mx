@@ -4,26 +4,62 @@ Extracción automática de datos de documentos oficiales mexicanos (CURP, INE, C
 
 > **Este repositorio usa solo datos sintéticos.** No contiene ni acepta documentos reales: un hook de pre-commit y la CI bloquean cualquier PDF o imagen fuera de `data/synthetic/` y `docs/img/`, aunque se le cambie la extensión.
 
-## Estado
+## Demo
 
-En desarrollo, en la **fase 8 de 9**. Ya están:
+```bash
+make demo      # http://127.0.0.1:7860 (instala Gradio con uv sync --group demo)
+```
 
-- el esqueleto del repo, las herramientas, la CI y los esquemas de salida (fase 1);
-- los validadores y la normalización (fase 2): CURP y RFC con dígito verificador, nombres entre documentos, domicilio contra el catálogo de SEPOMEX y antigüedad del comprobante. Las reglas, sus fuentes y lo que no se pudo verificar están en [docs/validaciones.md](docs/validaciones.md);
-- el generador de datos sintéticos (fase 3): personas ficticias con sus 4 documentos, en PDF digital, escaneo y foto de celular, con su ground truth. Hay un diseño de comprobante reservado para test. Detalles en [synth/README.md](synth/README.md);
-- la ruta de texto (fase 4): router (texto vs. imagen), clasificador de palabras clave y parsers sobre la capa de texto del PDF, sin ML. Incluye `make eval` y `eval_private.py` para medir con documentos reales sin exponer sus datos (ver [eval/README.md](eval/README.md));
-- el extractor A y el primer modelo entrenado (fase 5):
-  - **OCR + reglas:** Tesseract en español con preprocesamiento en OpenCV (contorno de la hoja, perspectiva, inclinación e iluminación). Lo leído pasa por los mismos parsers que la capa de texto, ahora también para INE y comprobante;
-  - **CURP y RFC corregidos** por su estructura y su dígito verificador, y el **código postal** con SEPOMEX y el municipio impreso;
-  - **clasificador de documentos** TF-IDF + regresión logística, comparado con el de palabras clave en [reports/clasificador.md](reports/clasificador.md);
-- los extractores B y C1 en Amazon Bedrock (fase 6), comparados con A sobre los mismos escaneos y fotos, con costo real por documento:
-  - **B, OCR + LLM:** el texto del OCR va a un LLM (Amazon Nova);
-  - **C1, visión:** un modelo multimodal lee la imagen (Amazon Nova o Qwen3-VL);
-  - en los dos, la respuesta tiene esquema fijo, se valida con pydantic y pasa por los mismos validadores que las reglas. Hay un tope de gasto y solo se envían datos sintéticos.
-- el extractor C2 (fase 7): **Donut con fine-tuning**, entrenado en una GPU T4 de Kaggle con un notebook comentado celda por celda ([training/README.md](training/README.md)) y con inferencia en local, en una GTX 1660 SUPER. `make eval` lo compara con A, B y C1 sin llamar a AWS;
-- la fusión y la API (fase 8): los 4 documentos de una persona se combinan en un solo formulario con reglas de prioridad y cruces entre documentos. La API en FastAPI (`POST /extract`) corre en Docker. La guía para el equipo de la FEA, con el flujo de pantallas, qué hacer con cada advertencia y el despliegue en AWS, está en [docs/integracion-fea.md](docs/integracion-fea.md).
+La demo en Gradio prellena el formulario con el extractor A (OCR + reglas) en CPU, sin servicios de pago. Trae 6 personas ficticias precargadas (todo digital, todo foto, todo escaneo, una INE con otro domicilio, una errata en un apellido y un diseño de comprobante no visto) y acepta PDFs propios. Muestra el formulario como se propone para la pantalla de revisión: campos a revisar resaltados, de qué documento salió cada dato y las advertencias. **No subas documentos reales.** `make space` la empaqueta para un Space de Hugging Face (ver [app/README.md](app/README.md)).
+
+![La demo: aviso, personas ficticias y la galería de sus documentos](docs/img/demo-muestras.png)
+
+![El formulario prellenado de una persona cuya INE trae otro domicilio: los campos del domicilio y un apellido quedan resaltados para revisión, con su fuente y su advertencia](docs/img/demo-formulario.png)
 
 ![Documentos sintéticos de muestra](docs/img/muestras-sinteticas.jpg)
+
+## El problema
+
+Para dar de alta a una persona en un trámite de firma electrónica avanzada (FEA) se captura a mano un formulario de 14 datos y se suben 4 documentos. Este proyecto invierte el orden: la persona sube primero los documentos y el sistema extrae, valida y prellena el formulario. La persona solo revisa y confirma.
+
+Lo difícil no es leer un PDF digital, sino:
+
+- **escaneos y fotos de celular**, con desenfoque, perspectiva y luz desigual;
+- **comprobantes de domicilio** de muchas empresas, cada una con su diseño;
+- **no esconder errores**: un dato mal leído que nadie revisa termina en un registro oficial. Por eso cada campo dice de dónde salió y si hay que revisarlo, y la métrica principal es cuántos errores quedan marcados;
+- **privacidad**: son documentos de identidad. El repositorio solo usa datos sintéticos y la API no guarda nada.
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+    A["4 PDFs: CURP, INE,<br/>constancia fiscal, comprobante"] --> R{"¿Tiene capa<br/>de texto?"}
+    R -- sí --> T["Parsers sobre el texto<br/>(reglas, sin ML)"]
+    R -- "no: escaneo o foto" --> I["Extractor de imagen<br/>A: OCR + reglas<br/>B: OCR + LLM<br/>C1: modelo de visión<br/>C2: Donut"]
+    T --> V["Normalización y validación<br/>CURP, RFC, fechas, SEPOMEX"]
+    I --> V
+    V --> F["Fusión por persona<br/>prioridades y cruces"]
+    F --> J["Formulario prellenado<br/>valor, fuente, confianza,<br/>advertencias"]
+    J --> P["La persona revisa<br/>y confirma"]
+```
+
+1. **Router** (`router.py`): si el PDF tiene capa de texto (CURP y CSF casi siempre la tienen), se lee directo; si es un escaneo o una foto, pasa a un extractor de imagen.
+2. **Extractores de imagen** (`extractors/`), comparados bajo la misma interfaz:
+   - **A, OCR + reglas:** Tesseract con preprocesamiento en OpenCV (contorno de la hoja, perspectiva, inclinación, iluminación). Lo leído pasa por los mismos parsers que la capa de texto.
+   - **B, OCR + LLM:** el texto del OCR va a un LLM en Amazon Bedrock.
+   - **C1, visión:** un modelo multimodal en Bedrock lee la imagen.
+   - **C2, Donut:** un modelo de documentos con fine-tuning ([training/README.md](training/README.md)).
+
+   En B y C1 la respuesta tiene esquema fijo y se valida con pydantic; todo pasa por los mismos validadores.
+3. **Clasificación, normalización y validación** (`classify_ml.py`, `normalize.py`, `validators/`): qué documento es (TF-IDF + regresión logística), dígitos verificadores de CURP y RFC, fechas, y catálogo de códigos postales de SEPOMEX. Las reglas, sus fuentes y lo que no se pudo verificar están en [docs/validaciones.md](docs/validaciones.md).
+4. **Fusión** (`fuse.py`): un formulario por persona.
+   - Identidad: votan CURP, CSF e INE, en ese orden de prioridad; la fecha de nacimiento sale de la CURP si es válida.
+   - RFC: solo de la CSF, validado contra la CURP.
+   - Domicilio: el del comprobante; la CSF y la INE solo confirman. Si alguno es distinto, se marca `DOMICILIO_NO_COINCIDE`.
+   - Un empate sin mayoría se marca para revisión (`VALOR_NO_COINCIDE` o `NOMBRE_NO_COINCIDE`) y gana el valor de mayor confianza.
+5. **API y demo** (`api/`, `app/`): FastAPI en Docker y Gradio, con la misma lectura y fusión (`api/servicio.py`).
+
+Los datos de evaluación salen de un generador sintético ([synth/README.md](synth/README.md)): personas ficticias con sus 4 documentos en PDF digital, escaneo y foto de celular, con casos difíciles (nombres compuestos, partículas, Ñ, un solo apellido, nacidos en el extranjero) e inconsistencias inyectadas. Un diseño de comprobante solo aparece en test.
 
 ## Resultados
 
@@ -44,6 +80,25 @@ Inconsistencias inyectadas a propósito (domicilio de la INE distinto, comproban
 - **A tiene más formularios exactos que C1** (93.3% contra 89.3%), aunque C1 lee mejor cada documento. Los errores de C1 se concentran en el número exterior e interior (93.3% y 94.7% correctos), que salen del comprobante (la CSF y la INE solo confirman el domicilio); todos quedan marcados. Los campos correctos marcados son revisiones de más: cuestan tiempo, no exactitud.
 - **Las reglas de fusión se diseñaron en val** y se probaron en una muestra de train. Al revisar errores de test se encontraron dos fallas de diseño, que se corrigieron: los empates en nombres no se marcaban (ahora llevan `NOMBRE_NO_COINCIDE`) y los nombres se comparaban con tolerancia también entre dos PDFs digitales, donde no hay error de lectura (ahora se comparan exactos). Con A, en test, las inconsistencias detectadas pasaron de 13 a 14 de 16 y los campos correctos marcados de 6.1% a 6.2%; en val no cambió nada.
 - El umbral de revisión (confianza < 0.9) se eligió en val. Lo que lee un modelo (B, C1) llega con confianza 0.85 y siempre se revisa.
+
+**Exactitud por campo del formulario fusionado** (test, 75 personas):
+
+| Campo | A | B: Nova Pro | C1: Qwen3-VL | C2: Donut |
+|---|---:|---:|---:|---:|
+| curp | 97.3% | 97.3% | 100.0% | 100.0% |
+| rfc | 97.3% | 94.7% | 100.0% | 93.3% |
+| nombre y apellidos | 100.0% | 100.0% | 100.0% | 100.0% |
+| fecha_nacimiento | 97.3% | 97.3% | 100.0% | 100.0% |
+| nacionalidad | 100.0% | 100.0% | 100.0% | 100.0% |
+| calle | 98.7% | 96.0% | 98.7% | 89.3% |
+| numero_exterior | 100.0% | 94.7% | 93.3% | 93.3% |
+| numero_interior | 100.0% | 98.7% | 94.7% | 100.0% |
+| colonia | 100.0% | 97.3% | 100.0% | 90.7% |
+| ciudad | 100.0% | 96.0% | 100.0% | 92.0% |
+| estado | 100.0% | 100.0% | 100.0% | 94.7% |
+| codigo_postal | 100.0% | 97.3% | 98.7% | 89.3% |
+
+Latencia p50 por persona (suma de los 4 documentos, en una PC de escritorio): A 8.5 s, B 10.4 s, C1 6.5 s, C2 2.7 s (GPU).
 
 **Documentos con todos los campos correctos** (entre paréntesis, cuántos hay en test):
 
@@ -108,17 +163,6 @@ Cómo leer estos números:
 - **Solo modelos que corren en us-east-1**, por restricciones de la cuenta de AWS usada. Claude en Bedrock solo se ofrece con inferencia entre regiones, así que no entró en la comparación; el proveedor es configurable para agregarlo.
 - **En la CURP solo se miden curp, nombre y apellidos**, porque son los únicos campos que la constancia imprime. Sexo, fecha y entidad de nacimiento y nacionalidad se deducen de la CURP.
 
-## Cómo funciona
-
-1. **Router:** si el PDF tiene capa de texto (CURP y CSF casi siempre la tienen), se lee directo; si es un escaneo o una foto, pasa a un extractor de imagen.
-2. **Extractores de imagen** comparados bajo la misma interfaz: OCR + reglas, OCR + LLM, un modelo multimodal en Amazon Bedrock y Donut con fine-tuning.
-3. **Clasificación, normalización y validación:** dígitos verificadores de CURP y RFC, cruce entre documentos y catálogo de códigos postales de SEPOMEX.
-4. **Fusión** (`src/docextract/fuse.py`): un JSON por persona, con la fuente, la confianza y las advertencias de cada campo.
-   - Identidad: votan CURP, CSF e INE, en ese orden de prioridad; la fecha de nacimiento sale de la CURP si es válida.
-   - RFC: solo de la CSF, validado contra la CURP.
-   - Domicilio: el del comprobante; la CSF y la INE solo confirman. Si alguno es distinto, se marca `DOMICILIO_NO_COINCIDE`.
-   - Un empate sin mayoría se marca para revisión (`VALOR_NO_COINCIDE` o `NOMBRE_NO_COINCIDE`) y gana el valor de mayor confianza.
-
 ## API
 
 ```bash
@@ -173,6 +217,8 @@ make train-clasificador   # entrena el clasificador y escribe reports/clasificad
 make eval-llm  # compara A, B, C1 y C2 llamando a Bedrock (cuesta; tope acumulado de 10 USD)
 make api       # la API en http://127.0.0.1:8000
 make docker    # imagen de Docker de la API (make docker-run para levantarla)
+make demo      # demo en Gradio en http://127.0.0.1:7860
+make space     # la demo empaquetada para Hugging Face en dist/space/ (make space-docker la prueba)
 make donut-datos          # train y val para entrenar Donut en Kaggle (ver training/README.md)
 make donut-descargar      # instala los pesos de Donut de data/donut/descarga/, verificados
 make test      # pruebas
@@ -184,6 +230,27 @@ make help      # todos los objetivos
 
 Sin el catálogo de SEPOMEX las pruebas pasan igual: usan un catálogo ficticio, y las dos pruebas contra el catálogo real se omiten. `make synth` sí necesita el catálogo.
 
+## Limitaciones
+
+- **Solo datos sintéticos.** Los números de este README no dicen cómo le va con documentos reales. Con documentos reales solo se ha medido una CURP y una CSF (`make eval-private`), y salieron completas. El generador simula perspectiva, desenfoque, ruido, compresión, luz desigual y sombras, pero no reflejos en la mica de la INE, dedos que tapan texto ni documentos doblados.
+- **Pocos diseños de comprobante.** Train tiene 3 diseños y test uno más. Los comprobantes reales vienen de muchas empresas más. Con el diseño no visto, A completa 30% de los comprobantes (documento por documento) y C1 90%.
+- **No verifica autenticidad.** Revisa que los datos sean coherentes entre sí (dígitos verificadores, cruces, SEPOMEX), no que el documento sea auténtico. Un documento alterado con datos coherentes pasa. No debe usarse como verificación de identidad.
+- **Reglas sin fuente oficial completa.** El algoritmo del dígito verificador de la CURP y del RFC no está publicado; el que se usa se verificó con una CURP y un RFC reales. Las claves de entidad y las palabras altisonantes vienen de listas de uso público ([docs/validaciones.md](docs/validaciones.md)).
+- **El catálogo de SEPOMEX no se redistribuye**, por su licencia. Sin él, el domicilio no se valida contra el código postal; así corre la demo publicada.
+- **Los números no se reproducen idénticos desde un clon nuevo.** El generador toma los domicilios del catálogo de SEPOMEX, que Correos de México actualiza seguido. Con la descarga del 2026-12-04, 29 de las 75 personas de test salieron distintas; en ese dataset, A completó 92.0% de los formularios (contra 93.3%), con 8 de 10 errores marcados (contra 5 de 7) y las mismas 14 de 16 inconsistencias detectadas. Los resultados se generaron con la descarga del 2026-11-27 (su SHA-256 queda en `data/synthetic/dataset.json`), y `make synth` avisa si el catálogo es otro. Por la misma razón, la caché de Bedrock no sirve para otro dataset: sin ella, `make eval` omite B y C1.
+- **C1 y B mandan las imágenes a un tercero** (Amazon Bedrock, us-east-1). Aquí solo se mandaron datos sintéticos. Claude no entró en la comparación porque en la cuenta usada solo se ofrece con inferencia entre regiones.
+- **Latencias de una PC de escritorio**, no de la nube. La API no tiene autenticación: supone que solo la llama el backend del trámite dentro de una red privada.
+- **Un fallo del OCR sin explicar.** En una prueba, Tesseract falló una vez con un `OSError` en una INE escaneada y no se repitió en las decenas de peticiones de prueba siguientes. La API responde `503 EXTRACTOR_NO_DISPONIBLE` y el log ya registra dónde ocurre.
+
+## Consideraciones éticas y de privacidad
+
+- **Nunca documentos reales en el repositorio.** Un hook de pre-commit y la CI bloquean cualquier PDF o imagen fuera de `data/synthetic/` y `docs/img/`, aunque se le cambie la extensión, y la CI revisa todo el historial. `data/real/` está ignorada. La evaluación con documentos reales (`eval_private.py`) solo imprime métricas agregadas, nunca valores.
+- **Minimización de datos.** La API y la demo procesan en memoria y no guardan PDFs ni valores; la demo borra la copia temporal de cada PDF en cuanto lo lee. Los logs solo llevan tipos de documento, rutas, códigos de advertencia y tiempos. Las pruebas comprueban que ni la CURP ni el nombre aparezcan en los logs y que no se escriban archivos.
+- **Una persona decide.** El sistema propone y la persona confirma o corrige cada campo. Las advertencias piden revisión, no rechazan a nadie: una inconsistencia puede ser legítima (alguien que se mudó, reglas distintas del SAT y RENAPO). El diseño prioriza no esconder errores sobre tener menos campos que revisar.
+- **Casos que suelen romper los sistemas.** El generador y las pruebas cubren nombres compuestos, partículas (DE LA, DEL), Ñ y diéresis, personas sin segundo apellido, sexo X en la CURP y personas nacidas en el extranjero. No se midieron nombres en lenguas indígenas fuera del vocabulario de Faker, nombres muy largos ni personas extranjeras sin CURP.
+- **Datos de identidad a un modelo de terceros.** Mandar documentos reales a Bedrock, y en qué región, es una decisión del área de protección de datos de quien lo opere. Los PDFs digitales nunca salen del servidor, con cualquier extractor.
+- **La demo pública** pide no subir documentos reales y no manda datos a ningún servicio externo (Gradio corre sin telemetría).
+
 ## Estructura
 
 ```
@@ -192,6 +259,7 @@ synth/            generador de datos sintéticos
 training/         fine-tuning de Donut
 eval/             evaluación de extractores
 app/              demo en Gradio
+space/            Dockerfile y README del Space de Hugging Face
 scripts/          utilidades, incluido el bloqueo de documentos reales
 data/synthetic/   datos generados (solo se versionan las muestras de samples/)
 data/real/        ignorada por git; nunca se versiona
