@@ -1,0 +1,5 @@
+split,extractor,personas,formularios_100,campos_correctos,errores,errores_marcados,sin_errores_ocultos,correctos_marcados,inconsistencias,inconsistencias_detectadas,limpias_con_falsa_alarma,personas_limpias,costo_por_persona_usd
+test,ocr_reglas,75,0.9333,0.9933,7,5,0.9733,0.0623,16,14,6,60,0.0
+test,ocr_llm/amazon.nova-pro-v1:0,75,0.88,0.9781,23,22,0.9867,0.2288,16,14,18,60,0.003231
+test,bedrock_vlm/qwen.qwen3-vl-235b-a22b,75,0.8933,0.9895,11,11,1.0,0.154,16,15,6,60,0.004022
+test,donut,75,0.8,0.959,43,43,1.0,0.3426,16,14,36,60,0.0

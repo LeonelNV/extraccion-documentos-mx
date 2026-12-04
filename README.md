@@ -6,7 +6,7 @@ Extracción automática de datos de documentos oficiales mexicanos (CURP, INE, C
 
 ## Estado
 
-En desarrollo, en la **fase 7 de 9**. Ya están:
+En desarrollo, en la **fase 8 de 9**. Ya están:
 
 - el esqueleto del repo, las herramientas, la CI y los esquemas de salida (fase 1);
 - los validadores y la normalización (fase 2): CURP y RFC con dígito verificador, nombres entre documentos, domicilio contra el catálogo de SEPOMEX y antigüedad del comprobante. Las reglas, sus fuentes y lo que no se pudo verificar están en [docs/validaciones.md](docs/validaciones.md);
@@ -20,13 +20,30 @@ En desarrollo, en la **fase 7 de 9**. Ya están:
   - **B, OCR + LLM:** el texto del OCR va a un LLM (Amazon Nova);
   - **C1, visión:** un modelo multimodal lee la imagen (Amazon Nova o Qwen3-VL);
   - en los dos, la respuesta tiene esquema fijo, se valida con pydantic y pasa por los mismos validadores que las reglas. Hay un tope de gasto y solo se envían datos sintéticos.
-- el extractor C2 (fase 7): **Donut con fine-tuning**, entrenado en una GPU T4 de Kaggle con un notebook comentado celda por celda ([training/README.md](training/README.md)) y con inferencia en local, en una GTX 1660 SUPER. `make eval` lo compara con A, B y C1 sin llamar a AWS.
+- el extractor C2 (fase 7): **Donut con fine-tuning**, entrenado en una GPU T4 de Kaggle con un notebook comentado celda por celda ([training/README.md](training/README.md)) y con inferencia en local, en una GTX 1660 SUPER. `make eval` lo compara con A, B y C1 sin llamar a AWS;
+- la fusión y la API (fase 8): los 4 documentos de una persona se combinan en un solo formulario con reglas de prioridad y cruces entre documentos. La API en FastAPI (`POST /extract`) corre en Docker. La guía para el equipo de la FEA, con el flujo de pantallas, qué hacer con cada advertencia y el despliegue en AWS, está en [docs/integracion-fea.md](docs/integracion-fea.md).
 
 ![Documentos sintéticos de muestra](docs/img/muestras-sinteticas.jpg)
 
 ## Resultados
 
-Generados por `make eval` y `make train-clasificador` sobre el split test del dataset sintético (75 personas, 300 documentos). El detalle está en [reports/resultados.md](reports/resultados.md) y [reports/clasificador.md](reports/clasificador.md).
+Generados por `make eval` y `make train-clasificador` sobre el split test del dataset sintético (75 personas, 300 documentos). El detalle está en [reports/resultados.md](reports/resultados.md), [reports/clasificador.md](reports/clasificador.md) y [reports/fusion.md](reports/fusion.md).
+
+**Formulario final por persona** (los 4 documentos fusionados; los digitales por la capa de texto y los escaneos y fotos por el extractor de cada fila):
+
+| Extractor de imagen | Formularios 100% correctos | Campos correctos | Errores marcados para revisión | Formularios sin errores ocultos | Campos correctos marcados | Costo por persona |
+|---|---:|---:|---:|---:|---:|---:|
+| A: OCR + reglas | **93.3%** | **99.3%** | 71.4% (5 de 7) | 97.3% | **6.2%** | $0 |
+| B: OCR + Nova Pro | 88.0% | 97.8% | 95.7% (22 de 23) | 98.7% | 22.9% | $0.00323 |
+| C1: Qwen3-VL | 89.3% | 99.0% | **100%** (11 de 11) | **100%** | 15.4% | $0.00402 |
+| C2: Donut | 80.0% | 95.9% | 100% (43 de 43) | 100% | 34.3% | $0 |
+
+Inconsistencias inyectadas a propósito (domicilio de la INE distinto, comprobante antiguo, errata en un apellido, nacido en el extranjero, RFC distinto de la CURP) detectadas: 14 de 16 con A, B y C2; 15 de 16 con C1. Personas sin inconsistencias con alguna falsa alarma: 10% con A y C1, 30% con B, 60% con C2.
+
+- **Lo que importa es "errores marcados para revisión"**: un error marcado lo corrige la persona; uno sin marcar llega a la FEA. C1 no deja errores ocultos en test; A deja 2 de 7 (un RFC mal leído que aun así cumple el dígito verificador y una calle incompleta). Por eso la API usa A por omisión (local, sin costo) y la guía de integración recomienda C1 para producción.
+- **A tiene más formularios exactos que C1** (93.3% contra 89.3%), aunque C1 lee mejor cada documento. Los errores de C1 se concentran en el número exterior e interior (93.3% y 94.7% correctos), que salen del comprobante (la CSF y la INE solo confirman el domicilio); todos quedan marcados. Los campos correctos marcados son revisiones de más: cuestan tiempo, no exactitud.
+- **Las reglas de fusión se diseñaron en val** y se probaron en una muestra de train. Al revisar errores de test se encontraron dos fallas de diseño, que se corrigieron: los empates en nombres no se marcaban (ahora llevan `NOMBRE_NO_COINCIDE`) y los nombres se comparaban con tolerancia también entre dos PDFs digitales, donde no hay error de lectura (ahora se comparan exactos). Con A, en test, las inconsistencias detectadas pasaron de 13 a 14 de 16 y los campos correctos marcados de 6.1% a 6.2%; en val no cambió nada.
+- El umbral de revisión (confianza < 0.9) se eligió en val. Lo que lee un modelo (B, C1) llega con confianza 0.85 y siempre se revisa.
 
 **Documentos con todos los campos correctos** (entre paréntesis, cuántos hay en test):
 
@@ -91,12 +108,31 @@ Cómo leer estos números:
 - **Solo modelos que corren en us-east-1**, por restricciones de la cuenta de AWS usada. Claude en Bedrock solo se ofrece con inferencia entre regiones, así que no entró en la comparación; el proveedor es configurable para agregarlo.
 - **En la CURP solo se miden curp, nombre y apellidos**, porque son los únicos campos que la constancia imprime. Sexo, fecha y entidad de nacimiento y nacionalidad se deducen de la CURP.
 
-## Cómo va a funcionar
+## Cómo funciona
 
 1. **Router:** si el PDF tiene capa de texto (CURP y CSF casi siempre la tienen), se lee directo; si es un escaneo o una foto, pasa a un extractor de imagen.
 2. **Extractores de imagen** comparados bajo la misma interfaz: OCR + reglas, OCR + LLM, un modelo multimodal en Amazon Bedrock y Donut con fine-tuning.
 3. **Clasificación, normalización y validación:** dígitos verificadores de CURP y RFC, cruce entre documentos y catálogo de códigos postales de SEPOMEX.
-4. **Fusión:** un JSON por persona, con la fuente, la confianza y las advertencias de cada campo.
+4. **Fusión** (`src/docextract/fuse.py`): un JSON por persona, con la fuente, la confianza y las advertencias de cada campo.
+   - Identidad: votan CURP, CSF e INE, en ese orden de prioridad; la fecha de nacimiento sale de la CURP si es válida.
+   - RFC: solo de la CSF, validado contra la CURP.
+   - Domicilio: el del comprobante; la CSF y la INE solo confirman. Si alguno es distinto, se marca `DOMICILIO_NO_COINCIDE`.
+   - Un empate sin mayoría se marca para revisión (`VALOR_NO_COINCIDE` o `NOMBRE_NO_COINCIDE`) y gana el valor de mayor confianza.
+
+## API
+
+```bash
+make api                       # http://127.0.0.1:8000/docs
+curl -s http://127.0.0.1:8000/extract -F curp=@curp.pdf -F ine=@ine.pdf
+make docker && make docker-run # la misma API en un contenedor (necesita Docker)
+```
+
+- `POST /extract` recibe hasta 4 PDFs (`curp`, `ine`, `csf`, `comprobante_domicilio`, todos opcionales) y devuelve el formulario prellenado y cómo se leyó cada documento. `GET /health` dice qué extractor usa y si tiene el catálogo de SEPOMEX.
+- **Sin persistencia:** los PDFs se procesan en memoria, los extractores corren sin caché y los logs no llevan datos extraídos ni nombres de archivo (las pruebas lo comprueban).
+- Configuración por variables de entorno: `DOCEXTRACT_EXTRACTOR` (`ocr_reglas` por omisión; `bedrock_vlm` para C1 con Qwen3-VL; `donut`), `DOCEXTRACT_MAX_MB` (10), `DOCEXTRACT_MAX_PAGINAS` (5), `DOCEXTRACT_REVIEW_THRESHOLD` (0.9).
+- Errores con código estable: `SIN_DOCUMENTOS`, `ARCHIVO_DEMASIADO_GRANDE`, `NO_ES_PDF`, `PDF_ILEGIBLE`, `DEMASIADAS_PAGINAS`, `EXTRACTOR_NO_DISPONIBLE`.
+
+El contrato completo, qué hacer con cada advertencia y las opciones de despliegue en AWS (ECS Fargate o Lambda) están en [docs/integracion-fea.md](docs/integracion-fea.md).
 
 ## Contrato de salida
 
@@ -110,7 +146,7 @@ Cada campo del formulario (`curp`, `rfc`, `nombre`, `apellido_paterno`, `apellid
   "warnings": [
     {
       "code": "CONFIANZA_BAJA",
-      "message": "La confianza (0.62) está por debajo del umbral de revisión (0.80).",
+      "message": "La confianza (0.62) está por debajo del umbral de revisión (0.90).",
       "fields": [],
       "docs": []
     }
@@ -132,9 +168,11 @@ make install   # dependencias fijadas en uv.lock y hooks de pre-commit
 make sepomex   # catálogo de códigos postales (no se versiona; ver docs/validaciones.md)
 make tessdata  # modelos de Tesseract en español, fijados por SHA-256, en models/tessdata/
 make synth     # dataset sintético en data/synthetic/ (no se versiona)
-make eval      # evaluación en test y comparación A, B, C1 y C2 (gratis: B y C1 de la caché)
+make eval      # evaluación en test, comparación A, B, C1 y C2 y formulario fusionado (gratis: B y C1 de la caché)
 make train-clasificador   # entrena el clasificador y escribe reports/clasificador.md
 make eval-llm  # compara A, B, C1 y C2 llamando a Bedrock (cuesta; tope acumulado de 10 USD)
+make api       # la API en http://127.0.0.1:8000
+make docker    # imagen de Docker de la API (make docker-run para levantarla)
 make donut-datos          # train y val para entrenar Donut en Kaggle (ver training/README.md)
 make donut-descargar      # instala los pesos de Donut de data/donut/descarga/, verificados
 make test      # pruebas

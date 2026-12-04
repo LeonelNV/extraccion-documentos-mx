@@ -1,0 +1,12 @@
+# Lista de permitidos: al contexto de Docker solo entra lo que la imagen necesita. Así nunca
+# viajan data/real/, cachés con texto extraído, pesos de Donut ni secretos.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src/
+!models/tessdata/
+!data/sepomex/
+**/__pycache__
+**/*.pyc

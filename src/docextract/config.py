@@ -36,3 +36,12 @@ class ValidationConfig(BaseModel):
         ge=1,
         description="Antigüedad máxima del comprobante de domicilio, en meses.",
     )
+    review_threshold: float = Field(
+        default=0.90,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Confianza bajo la cual un campo del formulario se marca para revisión "
+            "(CONFIANZA_BAJA). Provisional: se calibra en val con la fusión."
+        ),
+    )
