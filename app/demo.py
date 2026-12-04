@@ -86,6 +86,9 @@ DOCUMENTOS = {
 }
 AMARILLO = "background:#fff4ce;color:#3b2f00"
 TEXTO_ROJO = "color:#5c0b12"
+# La fuente web de Gradio mezcla letras de distinto grosor en las negritas (se ve en
+# "TAPIA"); la del sistema trae negritas completas.
+FUENTE = "font-family:system-ui,'Segoe UI',Roboto,Arial,sans-serif"
 ROJO = f"background:#fde7e9;{TEXTO_ROJO}"
 # El tema oscuro de Gradio pinta <b>, <i> y <code> en color claro: sobre los fondos claros
 # de arriba no se leerían. Heredan el color del contenedor.
@@ -229,7 +232,9 @@ def formulario_html(resp: ExtractResponse) -> str:
         f"{revisar} para revisar (resaltados en amarillo).</p>"
     ]
     if resp.warnings:
-        partes.append(f'<div style="{ROJO};padding:8px 12px;border-radius:6px;margin:8px 0">')
+        partes.append(
+            f'<div style="{ROJO};{FUENTE};padding:8px 12px;border-radius:6px;margin:8px 0">'
+        )
         partes.append(f"{NEGRITA}Advertencias generales</b><ul style='margin:4px 0'>")
         partes += [
             f'<li style="{TEXTO_ROJO}">{CODE}{_e(w.code)}</code>: {_e(w.message)}</li>'
@@ -238,7 +243,7 @@ def formulario_html(resp: ExtractResponse) -> str:
         partes.append("</ul></div>")
 
     partes.append(
-        '<table style="width:100%;border-collapse:collapse">'
+        f'<table style="width:100%;border-collapse:collapse;{FUENTE}">'
         "<thead><tr>"
         + "".join(
             f'<th style="text-align:left;padding:6px;border-bottom:2px solid #8888">{t}</th>'
