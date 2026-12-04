@@ -7,7 +7,7 @@ Genera personas ficticias, cada una con sus 4 documentos coherentes entre sí: C
 ```bash
 make sepomex         # una vez: el generador toma los domicilios del catálogo de SEPOMEX
 make synth           # dataset completo en data/synthetic/ (no se versiona)
-make synth-samples   # 4 personas de muestra en data/synthetic/samples/ (sí se versionan)
+make synth-samples   # 6 personas de muestra en data/synthetic/samples/ (sí se versionan; 2 con inconsistencias, para la demo)
 
 uv run python -m synth --train 20 --val 5 --test 5 --out /tmp/prueba   # dataset chico
 uv run python -m synth --resume      # continúa una generación interrumpida
