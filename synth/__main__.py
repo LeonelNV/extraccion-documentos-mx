@@ -24,6 +24,12 @@ DEFAULT_OUT = ROOT / "data" / "synthetic"
 SAMPLES_OUT = DEFAULT_OUT / "samples"
 
 
+SEPOMEX_DE_LOS_RESULTADOS = "b102fb0b522cdf9bf50768b2830805f37077bd9b74f0a9291e7b2bbba671c23d"
+"""SHA-256 del catálogo de SEPOMEX (descarga del 2026-11-27) con el que se generó el dataset de
+los resultados del README. Correos de México lo actualiza seguido y no se puede redistribuir:
+con otra versión, los domicilios cambian, el generador consume distinto su semilla y el
+dataset (y sus números) salen parecidos, pero no idénticos."""
+
 RUN_FILE = "generacion.json"
 """Configuración de la corrida en curso; ``--resume`` exige que coincida."""
 
@@ -100,6 +106,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: {error}", file=sys.stderr)
         return 1
 
+    sha = _sepomex_sha256(catalog_path)
+    if not args.samples and sha != SEPOMEX_DE_LOS_RESULTADOS:
+        print(
+            "Aviso: el catálogo de SEPOMEX no es la versión con que se generaron los resultados "
+            "del README (descarga del 2026-11-27). El dataset saldrá distinto y los números de "
+            "make eval serán parecidos, no idénticos.",
+            file=sys.stderr,
+        )
+
     # La mitad de los núcleos: con todos al 100% durante minutos, el equipo de desarrollo se
     # reinició inesperadamente (2026-11-26). Se puede subir con --workers.
     workers = args.workers or max(1, (os.cpu_count() or 2) // 2)
@@ -111,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
         plan=samples_plan() if args.samples else None,
         workers=1 if args.samples else workers,
         catalog_path=catalog_path,
-        sepomex_sha256=_sepomex_sha256(catalog_path),
+        sepomex_sha256=sha,
         resume=args.resume,
     )
     (out / RUN_FILE).unlink(missing_ok=True)  # terminada: ya no hay nada que reanudar

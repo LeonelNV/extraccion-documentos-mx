@@ -13,6 +13,8 @@ uv run python -m synth --train 20 --val 5 --test 5 --out /tmp/prueba   # dataset
 uv run python -m synth --resume      # continúa una generación interrumpida
 ```
 
+**Reproducibilidad.** Con la misma semilla, la misma configuración y **la misma versión del catálogo de SEPOMEX**, el dataset sale idéntico: se comprobó regenerando 5 personas de test, cuyos 35 archivos salieron iguales byte por byte. Correos de México actualiza el catálogo seguido y su licencia no permite redistribuirlo, así que una descarga nueva da otro dataset (domicilios distintos, y con ellos otras decisiones aleatorias). `dataset.json` guarda el SHA-256 del catálogo usado y `make synth` avisa si no es el de los resultados del README (descarga del 2026-11-27).
+
 Por defecto usa la mitad de los núcleos (`--workers N` para cambiarlo).
 
 Si la generación se interrumpe (por ejemplo, por un apagado inesperado), `--resume` la continúa con la misma configuración, guardada en `generacion.json`. Conserva solo las personas completas. Se considera completa una persona cuyo `ground_truth.json` es válido y cuyos PDF y JPG terminan como deben. Las incompletas o dañadas se regeneran: un apagado puede dejar truncados o en ceros archivos que parecían escritos.
