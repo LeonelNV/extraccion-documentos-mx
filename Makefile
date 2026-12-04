@@ -3,7 +3,7 @@
 # las muestra `make help`.
 
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test check-data ci sepomex verificar-claves tessdata synth synth-samples eval eval-llm precios-bedrock train-clasificador donut-datos donut-humo donut-descargar eval-private esqueleto api docker docker-run
+.PHONY: help install lint format test check-data ci sepomex verificar-claves tessdata synth synth-samples eval eval-llm precios-bedrock train-clasificador donut-datos donut-humo donut-descargar eval-private esqueleto api docker docker-run demo space space-docker
 
 # C2 (Donut) entra en las comparaciones si ya descargaste los pesos: entonces se usa el grupo
 # de dependencias con PyTorch. Sin pesos, no se instala nada extra.
@@ -78,6 +78,16 @@ esqueleto: ## Estructura de tus documentos de data/real/ con los datos enmascara
 
 api: ## Levanta la API en http://127.0.0.1:8000 (documentación en /docs)
 	uv run uvicorn docextract.api.main:app --host 127.0.0.1 --port 8000
+
+demo: ## Demo de Gradio con muestras sintéticas en http://127.0.0.1:7860
+	uv run --group demo python app/demo.py
+
+space: ## Arma en dist/space/ la demo para un Space de Hugging Face (requiere make tessdata)
+	uv run python scripts/preparar_space.py
+
+space-docker: space ## Construye y corre en local la demo del Space (http://127.0.0.1:7860)
+	docker build -t docextract-demo dist/space
+	docker run --rm -p 127.0.0.1:7860:7860 docextract-demo
 
 docker: ## Construye la imagen de la API (requiere make tessdata y make sepomex)
 	docker build -t docextract-api .
