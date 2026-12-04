@@ -86,6 +86,11 @@ DOCUMENTOS = {
 }
 AMARILLO = "background:#fff4ce;color:#3b2f00"
 ROJO = "background:#fde7e9;color:#5c0b12"
+# El tema oscuro de Gradio pinta <b>, <i> y <code> en color claro: sobre los fondos claros
+# de arriba no se leerían. Heredan el color del contenedor.
+NEGRITA = '<b style="color:inherit">'
+CURSIVA = '<i style="color:inherit">'
+CODE = '<code style="color:inherit;background:#0000000f">'
 
 
 # ---------------------------------------------------------------------------
@@ -219,13 +224,13 @@ def formulario_html(resp: ExtractResponse) -> str:
     """El paso 2 de la guía de integración: campos a revisar resaltados, fuente y advertencias."""
     revisar = sum(getattr(resp, c).needs_review for c in FORM_FIELDS)
     partes = [
-        f"<p><b>{len(FORM_FIELDS) - revisar} de {len(FORM_FIELDS)} campos listos</b>; "
+        f"<p>{NEGRITA}{len(FORM_FIELDS) - revisar} de {len(FORM_FIELDS)} campos listos</b>; "
         f"{revisar} para revisar (resaltados en amarillo).</p>"
     ]
     if resp.warnings:
         partes.append(f'<div style="{ROJO};padding:8px 12px;border-radius:6px;margin:8px 0">')
-        partes.append("<b>Advertencias generales</b><ul style='margin:4px 0'>")
-        partes += [f"<li><code>{_e(w.code)}</code>: {_e(w.message)}</li>" for w in resp.warnings]
+        partes.append(f"{NEGRITA}Advertencias generales</b><ul style='margin:4px 0'>")
+        partes += [f"<li>{CODE}{_e(w.code)}</code>: {_e(w.message)}</li>" for w in resp.warnings]
         partes.append("</ul></div>")
 
     partes.append(
@@ -241,13 +246,13 @@ def formulario_html(resp: ExtractResponse) -> str:
         f = getattr(resp, campo)
         estilo = AMARILLO if f.needs_review else ""
         if f.value is None:
-            valor = "<i>no encontrado</i>"
+            valor = f"{CURSIVA}no encontrado</i>"
         elif f.value == "":
-            valor = "<i>(no tiene)</i>"
+            valor = f"{CURSIVA}(no tiene)</i>"
         else:
-            valor = f"<b>{_e(f.value)}</b>"
+            valor = f"{NEGRITA}{_e(f.value)}</b>"
         fuente = DOCUMENTOS[f.source_doc] if f.source_doc else "-"
-        avisos = "<br>".join(f"<code>{_e(w.code)}</code> {_e(w.message)}" for w in f.warnings)
+        avisos = "<br>".join(f"{CODE}{_e(w.code)}</code> {_e(w.message)}" for w in f.warnings)
         marca = "⚠ " if f.needs_review else "✓ "
         partes.append(
             f'<tr style="{estilo}">'
@@ -282,7 +287,7 @@ def error_html(error: ArchivoInvalido | ExtractorNoDisponible) -> str:
         texto, codigo = "El OCR falló con uno de los documentos; intenta de nuevo.", "OCR_FALLO"
     return (
         f'<div style="{ROJO};padding:8px 12px;border-radius:6px">'
-        f"<code>{_e(codigo)}</code> {_e(texto)}</div>"
+        f"{CODE}{_e(codigo)}</code> {_e(texto)}</div>"
     )
 
 
@@ -346,7 +351,7 @@ def construir() -> Any:
         )
         gr.HTML(
             f'<div style="{ROJO};padding:10px 14px;border-radius:6px;font-size:1.1em">'
-            f"⚠ <b>{AVISO}</b> Las personas, CURP, RFC y domicilios de las muestras son "
+            f"⚠ {NEGRITA}{AVISO}</b> Las personas, CURP, RFC y domicilios de las muestras son "
             "ficticios.</div>"
         )
         gr.Markdown(

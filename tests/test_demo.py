@@ -123,6 +123,8 @@ def test_formulario_resalta_revisar_y_escapa_html():
     assert demo.AMARILLO in html  # el nombre pide revisión
     assert "(no tiene)" in html  # "" no es lo mismo que no encontrado
     assert "no encontrado" in html  # los demás campos faltan
+    # Con el tema oscuro, <b>, <i> y <code> sin color propio no se leen sobre amarillo.
+    assert not any(t in html for t in ("<b>", "<i>", "<code>"))
 
 
 def test_nota_sepomex():

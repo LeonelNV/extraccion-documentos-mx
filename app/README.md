@@ -6,6 +6,8 @@ make demo      # http://127.0.0.1:7860
 
 `make demo` instala Gradio la primera vez (`uv sync --group demo`).
 
+En Windows, si haces clic dentro de la consola donde corre, la consola entra en modo de selección y congela el programa la próxima vez que escribe en el log: la demo deja de responder. Presiona Esc en la consola para soltarla.
+
 **No subas documentos reales.** Es una demo con datos sintéticos.
 
 ## Qué hace
