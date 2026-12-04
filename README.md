@@ -14,6 +14,8 @@ La demo en Gradio prellena el formulario con el extractor A (OCR + reglas) en CP
 
 ![La demo: aviso, personas ficticias y la galería de sus documentos](docs/img/demo-muestras.png)
 
+![El formulario prellenado de una persona cuya INE trae otro domicilio: los campos del domicilio y un apellido quedan resaltados para revisión, con su fuente y su advertencia](docs/img/demo-formulario.png)
+
 ![Documentos sintéticos de muestra](docs/img/muestras-sinteticas.jpg)
 
 ## El problema
